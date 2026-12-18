@@ -293,7 +293,7 @@ function stationSpot(g: Game, p: Place, toward: [number, number], taken: [number
     const t = g.terrain[y * g.w + x];
     if (t === T.Water || t === T.Rock || placeAt(g, x, y) || taken.some(q => q[0] === x && q[1] === y)) continue;
     const R = reach(g), overlap = avoid.some(q => Math.max(Math.abs(q.x - x), Math.abs(q.y - y)) <= R);
-    const d = Math.hypot(x - toward[0], y - toward[1]) + (Math.abs(dx) + Math.abs(dy)) * 0.6 + (t === T.Hill ? 2 : 0) + (overlap ? 100 : 0);
+    const d = Math.hypot(x - toward[0], y - toward[1]) + (Math.abs(dx) + Math.abs(dy)) * 0.6 + (t === T.Hill ? 2 : 0) + (overlap ? 100 : 0) + (dy === 1 && Math.abs(dx) <= 1 ? 1.5 : 0); // the tile under a place holds its name label
     if (d < bd) { bd = d; best = [x, y]; }
   }
   return best;
