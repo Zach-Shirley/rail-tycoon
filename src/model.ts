@@ -272,6 +272,17 @@ export function servedBy(g: Game, p: Place): Station[] {
   const R = reach(g);
   return g.stations.filter(s => Math.max(Math.abs(p.x - s.x), Math.abs(p.y - s.y)) <= R);
 }
+/** How many trains call at each station (trains on every line that stops there). */
+export function callsAt(g: Game): Map<number, number> {
+  const per = new Map<number, number>();
+  for (const t of g.trains) per.set(t.line, (per.get(t.line) ?? 0) + 1);
+  const m = new Map<number, number>();
+  for (const l of g.lines) { const n = per.get(l.id) ?? 0; for (const id of [l.a, l.b]) m.set(id, (m.get(id) ?? 0) + n); }
+  return m;
+}
+/** Busy stations draw more trade: each train after the first that calls there adds BUSY_STEP to the output of the places it serves. */
+export const BUSY_STEP = 0.35, BUSY_MAX = 2;
+export const busyBonus = (trains: number) => Math.min(BUSY_MAX, 1 + BUSY_STEP * Math.max(0, trains - 1));
 export const trainCap = (t: Train) => t.wagons * WAGON_CAP;
 export const trainCost = (tier: number, wagons = 2) => TIERS[tier].cost + wagons * wagonCost(tier);
 export const totalTrains = (g: Game) => g.trains.length;
@@ -447,13 +458,14 @@ export function tick(g: Game, dt: number): Events {
   g.time += dt;
   // production into station stock
   const cap = stockCap(g);
+  const calls = callsAt(g);
   for (const p of g.places) {
     const k = KIND[p.kind];
     if (!k.makes || !g.regions[regionOf(p.y)]) continue;
     const ss = servedBy(g, p);
     if (!ss.length) continue;
     const n = output(g, p) * dt / 60 / ss.length;
-    for (const s of ss) s.stock[k.makes] = Math.min(cap, (s.stock[k.makes] ?? 0) + n);
+    for (const s of ss) s.stock[k.makes] = Math.min(cap, (s.stock[k.makes] ?? 0) + n * busyBonus(calls.get(s.id) ?? 0));
   }
   let earned = 0;
   for (const t of g.trains) {

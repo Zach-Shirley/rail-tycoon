@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { capacity, newGame, planLine, buildLine, buyTrain, tick, offline, serialize, deserialize, checkProgress, money, unlockRegion, REGION_COST, GOALS, ACHIEVEMENTS, OFFLINE_CAP_H, lineLen, type Game } from '../src/model';
+import { capacity, busyBonus, newGame, planLine, buildLine, buyTrain, tick, offline, serialize, deserialize, checkProgress, money, unlockRegion, REGION_COST, GOALS, ACHIEVEMENTS, OFFLINE_CAP_H, lineLen, type Game } from '../src/model';
 import { botPlay } from '../scripts/sim';
 
 const towns = (g: Game) => g.places.filter(p => p.kind === 'town' && g.regions[Math.floor(p.y / 16)]);
@@ -99,6 +99,22 @@ describe('frontier lakes and signals', () => {
     expect(capacity(l, g)).toBe(3);
     g.up.signals = 2;
     expect(capacity(l, g)).toBe(7);
+  });
+  it('a station draws more trade the more trains call there, so filling a line pays', () => {
+    expect(busyBonus(1)).toBe(1);
+    expect(busyBonus(3)).toBeCloseTo(1.7);
+    expect(busyBonus(50)).toBe(2);
+    const stockAfter = (trains: number) => {
+      const g = newGame(3);
+      const [a, b] = towns(g);
+      const l = buildLine(g, planLine(g, { place: a }, { place: b }))!;
+      l.loops = 3; g.money = 1e9;
+      for (let i = 0; i < trains; i++) buyTrain(g, l);
+      for (const t of g.trains) t.wait = 1e9; // parked: measure production alone
+      for (let i = 0; i < 30; i++) tick(g, 1);
+      return g.stations.find(s => s.id === l.a)!.stock.pax ?? 0;
+    };
+    expect(stockAfter(3) / stockAfter(1)).toBeCloseTo(1.7, 1);
   });
 });
 

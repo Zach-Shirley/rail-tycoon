@@ -1,5 +1,5 @@
 import './style.css';
-import {
+import { callsAt, busyBonus, BUSY_STEP, BUSY_MAX,
   newGame, tick, checkProgress, planLine, buildLine, buyTrain, addWagon, upgradeTrain, upgradeCost, buyLoop, unlockTier, buyUpgrade, unlockRegion, nextRegion, sellTrain, offline,
   serialize, deserialize, SAVE_KEY, GOALS, ACHIEVEMENTS, UPGRADES, TIERS, REGIONS, REGION_COST, KIND, CARGO, MAX_LOOPS, OFFLINE_CAP_H,
   trainCost, wagonCost, loopCost, lineTrains, capacity, lineLen, catchment, accepts, output, servedBy, lvl, reach, regionOf, perMinute, money, count, duration, trainCap,
@@ -141,7 +141,11 @@ function placeSheet(p: Place) {
     const k = KIND[p.kind];
     const served = servedBy(g, p);
     const locked = !g.regions[regionOf(p.y)];
-    const makes = k.makes ? `<b>${count(output(g, p))}</b> ${CARGO[k.makes].name.toLowerCase()} a minute${p.kind !== 'town' && p.level > 1.01 ? ` (busy: ×${p.level.toFixed(2)})` : ''}` : '';
+    // busy stations draw more trade, so show the real figure and why
+    const calls = callsAt(g);
+    const boost = served.length ? served.reduce((a, s) => a + busyBonus(calls.get(s.id) ?? 0), 0) / served.length : 1;
+    const why = [p.kind !== 'town' && p.level > 1.01 ? `well used ×${p.level.toFixed(2)}` : '', boost > 1.01 ? `busy station ×${boost.toFixed(2)}` : ''].filter(Boolean).join(', ');
+    const makes = k.makes ? `<b>${count(output(g, p) * boost)}</b> ${CARGO[k.makes].name.toLowerCase()} a minute${why ? ` (${why})` : ''}` : '';
     const turns = Object.entries(k.turns ?? {}).map(([a, b]) => `${dot(a as Cargo)}${CARGO[a as Cargo].name} → ${dot(b as Cargo)}${CARGO[b as Cargo].name}`).join(', ');
     // where what it makes should go, so a pile of steel at a steelworks says "to a factory"
     const outs = [...new Set([k.makes, ...Object.values(k.turns ?? {})].filter(Boolean) as Cargo[])];
@@ -174,14 +178,15 @@ function lineRow(l: Line) {
   const groups = new Map<string, Train[]>();
   for (const t of ts) { const k = `${t.tier}-${t.wagons}`; groups.set(k, [...(groups.get(k) ?? []), t]); }
   const chips = [...groups.values()].map(list => { const t = list[0]; return `<button type="button" class="chip tchip" data-act="pick-train:${list.map(q => q.id).join('.')}" style="border-left:4px solid ${TIERS[t.tier].color}">🚆 ${TIERS[t.tier].name} ${t.wagons}w${list.length > 1 ? ` ×${list.length}` : ''}</button>`; }).join('');
-  return `<div class="row"><div class="grow" data-act="focus:${l.id}"><b>${esc(lineName(l))}</b><small>${lineLen(l)} tiles · ${ts.length}/${cap} trains${l.loops ? ` · ${l.loops} loop${l.loops > 1 ? 's' : ''}` : ''}${ts.length ? ` · earned ${money(lineEarned(l))}` : ''}</small>${chips ? `<div class="chips">${chips}</div>` : ''}</div>
+  const calls = callsAt(g), trade = Math.max(busyBonus(calls.get(l.a) ?? 0), busyBonus(calls.get(l.b) ?? 0));
+  return `<div class="row"><div class="grow" data-act="focus:${l.id}"><b>${esc(lineName(l))}</b><small>${lineLen(l)} tiles · ${ts.length}/${cap} trains${trade > 1.01 ? ` · trade ×${trade.toFixed(2)}` : ''}${l.loops ? ` · ${l.loops} loop${l.loops > 1 ? 's' : ''}` : ''}${ts.length ? ` · earned ${money(lineEarned(l))}` : ''}</small>${chips ? `<div class="chips">${chips}</div>` : ''}</div>
     ${ts.length < cap ? btn(`train:${l.id}`, `+ ${TIERS[tier].name} ${money(tc)}`, g.money >= tc) : l.loops < MAX_LOOPS ? btn(`loop:${l.id}`, `+ Loop ${money(loopCost(lineLen(l), l.loops))}`, g.money >= loopCost(lineLen(l), l.loops)) : '<span class="chip">Full</span>'}</div>`;
 }
 const lineEarned = (l: Line) => lineTrains(g, l).reduce((a, t) => a + t.earned, 0);
 function linesSheet() {
   const per = 1 + lvl(g, 'signals');
   const pick = g.tier > 0 ? `<div class="chips" style="margin:6px 0">New trains: ${[-1, ...TIERS.slice(0, g.tier + 1).map((_, i) => i)].map(i => `<button type="button" class="chip tchip${(g.buyTier ?? -1) === i ? ' on' : ''}" data-act="buy-tier:${i}">${i < 0 ? 'Best I can afford' : TIERS[i].name}</button>`).join('')}</div>` : '';
-  return `<h2>Lines</h2><p>A line runs one train. Each <b>passing loop</b> fits ${per === 1 ? 'one more train' : `${per} more trains (block signals)`}, up to ${MAX_LOOPS} loops. Busiest lines first.</p>${pick}
+  return `<h2>Lines</h2><p>A line runs one train. Each <b>passing loop</b> fits ${per === 1 ? 'one more train' : `${per} more trains (block signals)`}, up to ${MAX_LOOPS} loops. Busy stations draw trade: every extra train calling at a station makes the places it serves send ${Math.round(BUSY_STEP * 100)}% more, up to ×${BUSY_MAX}. Busiest lines first.</p>${pick}
     ${[...g.lines].sort((a, b) => lineEarned(b) - lineEarned(a)).map(lineRow).join('') || '<p>No lines yet. Tap 🛤 Build to lay your first track.</p>'}`;
 }
 function shopSheet() {

@@ -1,6 +1,6 @@
 // Canvas view: a soft, toy-like top-down map. Terrain, places and track are painted once into a cached layer;
 // trains, effects and selections are drawn every frame on top.
-import { type Game, type Station, type Train, type Place, type Plan, T, TIERS, CARGO, KIND, REGIONS, REGION_COST, BAND, regionOf, lineLen, money, count, type Cargo } from './model';
+import { type Game, type Station, type Train, type Line, type Place, type Plan, T, TIERS, CARGO, KIND, REGIONS, REGION_COST, BAND, regionOf, lineLen, money, count, type Cargo } from './model';
 
 export const TILE = 28;
 const COL = {
@@ -289,11 +289,13 @@ export class View {
     // trains
     // only trains on screen; cars are plain rectangles placed with one setTransform each (hundreds of trains late on)
     const view = { x0: this.cam.x - this.w / 2 / z - 60, x1: this.cam.x + this.w / 2 / z + 60, y0: this.cam.y - this.h / 2 / z - 60, y1: this.cam.y + this.h / 2 / z + 60 };
-    const base = c.getTransform(), detail = z >= 0.9 && g.trains.length < 150;
+    const base = c.getTransform(), detail = z >= 0.9 && g.trains.length < 150, far = z < 0.8;
+    const lines = new Map(g.lines.map(l => [l.id, l] as const));
     for (const t of g.trains) {
-      const p = this.trainPos(t);
+      const l = lines.get(t.line); if (!l) continue;
+      const p = this.trainPos(t, 0, l);
       if (!p || p.x < view.x0 || p.x > view.x1 || p.y < view.y0 || p.y > view.y1) continue;
-      this.drawTrain(c, t, base, detail);
+      this.drawTrain(c, t, base, detail, far, l);
     }
     c.setTransform(base);
     // selection ring
@@ -311,8 +313,8 @@ export class View {
     }
   }
 
-  trainPos(t: Train, back = 0) {
-    const l = this.g.lines.find(q => q.id === t.line); if (!l) return null;
+  trainPos(t: Train, back = 0, line?: Line) {
+    const l = line ?? this.g.lines.find(q => q.id === t.line); if (!l) return null;
     const len = lineLen(l);
     const p = Math.max(0, Math.min(len, t.pos - back * t.dir));
     const i = Math.min(len - 1, Math.floor(p)), f = p - i;
@@ -320,11 +322,11 @@ export class View {
     return { x: (ax + (bx - ax) * f + 0.5) * TILE, y: (ay + (by - ay) * f + 0.5) * TILE, ang: Math.atan2(by - ay, bx - ax) };
   }
 
-  private drawTrain(c: CanvasRenderingContext2D, t: Train, base: DOMMatrix, detail: boolean) {
+  private drawTrain(c: CanvasRenderingContext2D, t: Train, base: DOMMatrix, detail: boolean, far: boolean, l: Line) {
     // trains sharing a line run on the passing side of the track so they don't overlap visually when they meet
     const side = (t.id % 2 ? 1 : -1) * 3.2, k0 = base.a;
     const at = (back: number) => {
-      const p = this.trainPos(t, back); if (!p) return false;
+      const p = this.trainPos(t, back, l); if (!p) return false;
       const cs = Math.cos(p.ang), sn = Math.sin(p.ang);
       const x = p.x - sn * side, y = p.y + cs * side;
       c.setTransform(k0 * cs, k0 * sn, -k0 * sn, k0 * cs, base.e + k0 * x, base.f + k0 * y);
@@ -333,6 +335,8 @@ export class View {
     const car = (back: number, w: number, h: number, fill: string, top?: string) => {
       if (!at(back)) return;
       if (detail) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(-w / 2 + 1, -h / 2 + 2, w, h); }
+      // zoomed out, a car is one rectangle in its load colour
+      if (far) { c.fillStyle = top ?? fill; c.fillRect(-w / 2, -h / 2, w, h); return; }
       c.fillStyle = fill; c.fillRect(-w / 2, -h / 2, w, h);
       if (top) { c.fillStyle = top; c.fillRect(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4); }
     };
