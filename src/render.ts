@@ -65,6 +65,9 @@ export class View {
   toScreen(wx: number, wy: number) { return { x: (wx - this.cam.x) * this.cam.z + this.w / 2, y: (wy - this.cam.y) * this.cam.z + this.h / 2 }; }
 
   float(st: Station, text: string, color = '#2e7d32') {
+    // one label at a time per station: a busy station would otherwise stack them into a smudge
+    const x = (st.x + 0.5) * TILE;
+    if (this.floats.some(f => f.x === x && f.y === st.y * TILE && f.t < 0.7)) return;
     if (this.floats.length > 40) this.floats.shift();
     this.floats.push({ x: (st.x + 0.5) * TILE, y: st.y * TILE, text, color, t: 0 });
   }
@@ -270,7 +273,15 @@ export class View {
       }
     }
     // trains
-    for (const t of g.trains) this.drawTrain(c, t);
+    // only trains on screen; cars are plain rectangles placed with one setTransform each (hundreds of trains late on)
+    const view = { x0: this.cam.x - this.w / 2 / z - 60, x1: this.cam.x + this.w / 2 / z + 60, y0: this.cam.y - this.h / 2 / z - 60, y1: this.cam.y + this.h / 2 / z + 60 };
+    const base = c.getTransform(), detail = z >= 0.9 && g.trains.length < 150;
+    for (const t of g.trains) {
+      const p = this.trainPos(t);
+      if (!p || p.x < view.x0 || p.x > view.x1 || p.y < view.y0 || p.y > view.y1) continue;
+      this.drawTrain(c, t, base, detail);
+    }
+    c.setTransform(base);
     // selection ring
     if (this.selected) {
       const at = this.selectedPos();
@@ -295,26 +306,30 @@ export class View {
     return { x: (ax + (bx - ax) * f + 0.5) * TILE, y: (ay + (by - ay) * f + 0.5) * TILE, ang: Math.atan2(by - ay, bx - ax) };
   }
 
-  private drawTrain(c: CanvasRenderingContext2D, t: Train) {
+  private drawTrain(c: CanvasRenderingContext2D, t: Train, base: DOMMatrix, detail: boolean) {
     // trains sharing a line run on the passing side of the track so they don't overlap visually when they meet
-    const side = (t.id % 2 ? 1 : -1) * 3.2;
-    const draw = (back: number, w: number, h: number, fill: string, top?: string) => {
-      const p = this.trainPos(t, back); if (!p) return;
-      c.save(); c.translate(p.x - Math.sin(p.ang) * side, p.y + Math.cos(p.ang) * side); c.rotate(p.ang);
-      c.fillStyle = 'rgba(0,0,0,0.2)'; rrect(c, -w / 2 + 1, -h / 2 + 2, w, h, 3); c.fill();
-      c.fillStyle = fill; rrect(c, -w / 2, -h / 2, w, h, 3); c.fill();
-      if (top) { c.fillStyle = top; rrect(c, -w / 2 + 2, -h / 2 + 2, w - 4, h - 4, 2); c.fill(); }
-      c.restore();
+    const side = (t.id % 2 ? 1 : -1) * 3.2, k0 = base.a;
+    const at = (back: number) => {
+      const p = this.trainPos(t, back); if (!p) return false;
+      const cs = Math.cos(p.ang), sn = Math.sin(p.ang);
+      const x = p.x - sn * side, y = p.y + cs * side;
+      c.setTransform(k0 * cs, k0 * sn, -k0 * sn, k0 * cs, base.e + k0 * x, base.f + k0 * y);
+      return true;
+    };
+    const car = (back: number, w: number, h: number, fill: string, top?: string) => {
+      if (!at(back)) return;
+      if (detail) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(-w / 2 + 1, -h / 2 + 2, w, h); }
+      c.fillStyle = fill; c.fillRect(-w / 2, -h / 2, w, h);
+      if (top) { c.fillStyle = top; c.fillRect(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4); }
     };
     const loadColor = Object.keys(t.load)[0] as Cargo | undefined;
-    for (let k = t.wagons; k >= 1; k--) draw(k * 0.52, 12, 9, '#6d6f7a', loadColor ? CARGO[loadColor].color : '#8d909b');
+    for (let k = t.wagons; k >= 1; k--) car(k * 0.52, 12, 9, '#6d6f7a', loadColor ? CARGO[loadColor].color : '#8d909b');
     const tier = TIERS[t.tier];
-    draw(0, 15, 10, tier.color);
-    const p = this.trainPos(t); if (!p) return;
-    c.save(); c.translate(p.x - Math.sin(p.ang) * side, p.y + Math.cos(p.ang) * side); c.rotate(p.ang + (t.dir < 0 ? Math.PI : 0));
-    c.fillStyle = '#fff8d0'; c.beginPath(); c.arc(6.5, 0, 1.8, 0, 7); c.fill();
+    car(0, 15, 10, tier.color);
+    if (!at(0)) return;
+    if (t.dir < 0) c.transform(-1, 0, 0, -1, 0, 0); // face the way it is going
+    c.fillStyle = '#fff8d0'; c.fillRect(5, -1.6, 3.2, 3.2);
     if (t.tier === 0 && t.wait <= 0) { c.fillStyle = 'rgba(255,255,255,0.6)'; const puff = (this.time * 3 + t.id) % 1; c.beginPath(); c.arc(-2 - puff * 8, -puff * 3, 2 + puff * 3, 0, 7); c.fill(); }
-    c.restore();
   }
 
   selectedPos() {

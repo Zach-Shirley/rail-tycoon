@@ -165,7 +165,10 @@ function lineRow(l: Line) {
   const ts = lineTrains(g, l), cap = capacity(l, g);
   const tier = affordableTier(g), tc = trainCost(tier);
   // each train is a chip: tap it to add wagons, upgrade or sell
-  const chips = ts.map(t => `<button type="button" class="chip tchip" data-act="pick-train:${t.id}" style="border-left:4px solid ${TIERS[t.tier].color}">🚆 ${TIERS[t.tier].name} · ${t.wagons}w</button>`).join('');
+  // alike trains share one chip ("Express 10w ×4"), so a busy line stays one short row
+  const groups = new Map<string, Train[]>();
+  for (const t of ts) { const k = `${t.tier}-${t.wagons}`; groups.set(k, [...(groups.get(k) ?? []), t]); }
+  const chips = [...groups.values()].map(list => { const t = list[0]; return `<button type="button" class="chip tchip" data-act="pick-train:${t.id}" style="border-left:4px solid ${TIERS[t.tier].color}">🚆 ${TIERS[t.tier].name} ${t.wagons}w${list.length > 1 ? ` ×${list.length}` : ''}</button>`; }).join('');
   return `<div class="row"><div class="grow" data-act="focus:${l.id}"><b>${esc(lineName(l))}</b><small>${lineLen(l)} tiles · ${ts.length}/${cap} trains${l.loops ? ` · ${l.loops} passing loop${l.loops > 1 ? 's' : ''}` : ''}</small>${chips ? `<div class="chips">${chips}</div>` : ''}</div>
     ${ts.length < cap ? btn(`train:${l.id}`, `+ ${TIERS[tier].name} ${money(tc)}`, g.money >= tc) : l.loops < MAX_LOOPS ? btn(`loop:${l.id}`, `+ Loop ${money(loopCost(lineLen(l), l.loops))}`, g.money >= loopCost(lineLen(l), l.loops)) : '<span class="chip">Full</span>'}</div>`;
 }
