@@ -1,0 +1,1 @@
+{ "name": "Rail Tycoon", "short_name": "Rail Tycoon", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#2f5d3a", "theme_color": "#2f5d3a", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

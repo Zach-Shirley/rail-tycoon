@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#2f5d3a" />
+    <meta name="description" content="Rail Tycoon: lay track between towns, farms, mines and factories, run trains, grow cities and build a railway empire." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>Rail Tycoon</title>
+  </head>
+  <body>
+    <canvas id="map"></canvas>
+    <header class="top">
+      <div class="cash"><b id="money">$0</b><small id="rate">$0/min</small></div>
+      <button class="goal" id="goal" type="button"><span id="goal-text">Goal</span><i><u id="goal-bar"></u></i></button>
+      <div class="icons"><button class="icon" id="pause" type="button" aria-label="Pause">⏸</button><button class="icon" id="mute" type="button" aria-label="Mute">🔊</button></div>
+    </header>
+    <div class="toast" id="toast"></div>
+    <div class="hint" id="hint"></div>
+    <nav class="bar">
+      <button type="button" data-tab="build" id="tab-build"><span>🛤</span>Build</button>
+      <button type="button" data-tab="lines"><span>🚆</span>Lines</button>
+      <button type="button" data-tab="shop"><span>🛒</span>Shop</button>
+      <button type="button" data-tab="goals"><span>🏆</span>Goals</button>
+    </nav>
+    <section class="sheet" id="sheet" hidden><div class="grip"></div><button class="close" id="sheet-close" type="button" aria-label="Close">✕</button><div id="sheet-body"></div></section>
+    <div class="modal" id="modal" hidden><div class="card" id="modal-body"></div></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

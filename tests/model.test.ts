@@ -1,0 +1,99 @@
+import { describe, it, expect } from 'vitest';
+import { newGame, planLine, buildLine, buyTrain, tick, offline, serialize, deserialize, checkProgress, money, unlockRegion, REGION_COST, GOALS, ACHIEVEMENTS, OFFLINE_CAP_H, lineLen, type Game } from '../src/model';
+import { botPlay } from '../scripts/sim';
+
+const towns = (g: Game) => g.places.filter(p => p.kind === 'town' && g.regions[Math.floor(p.y / 16)]);
+
+describe('map', () => {
+  it('is the same for the same seed, and every region has its places', () => {
+    const a = newGame(7), b = newGame(7);
+    expect(JSON.stringify(a.places)).toBe(JSON.stringify(b.places));
+    for (let r = 0; r < 4; r++) expect(a.places.filter(p => Math.floor(p.y / 16) === r).length).toBeGreaterThanOrEqual(6);
+    expect(towns(a).length).toBe(3);
+  });
+});
+
+describe('lines and trains', () => {
+  it('plans a route with stations at both ends, charges for it, and refuses a duplicate', () => {
+    const g = newGame(3);
+    const [a, b] = towns(g);
+    const plan = planLine(g, { place: a }, { place: b });
+    expect(plan.ok).toBe(true);
+    expect(plan.newA && plan.newB).toBe(true);
+    const before = g.money;
+    const l = buildLine(g, plan)!;
+    expect(g.money).toBe(before - plan.cost);
+    expect(g.stations.length).toBe(2);
+    expect(planLine(g, { station: g.stations[0] }, { station: g.stations[1] }).ok).toBe(false);
+    expect(lineLen(l)).toBeGreaterThan(0);
+  });
+  it('a train carries passengers between two towns and earns money', () => {
+    const g = newGame(3);
+    const [a, b] = towns(g);
+    const l = buildLine(g, planLine(g, { place: a }, { place: b }))!;
+    buyTrain(g, l);
+    const m = g.money;
+    for (let i = 0; i < 1200; i++) tick(g, 0.1);
+    expect(g.stats.delivered.pax).toBeGreaterThan(50);
+    expect(g.money).toBeGreaterThan(m);
+    expect(g.rate).toBeGreaterThan(0);
+  });
+  it('a line holds one train until it gets a passing loop', () => {
+    const g = newGame(3);
+    const [a, b] = towns(g);
+    const l = buildLine(g, planLine(g, { place: a }, { place: b }))!;
+    expect(buyTrain(g, l)).not.toBeNull();
+    expect(buyTrain(g, l)).toBeNull();
+  });
+  it('locked land cannot be built on until the region is bought', () => {
+    const g = newGame(3);
+    const far = g.places.find(p => Math.floor(p.y / 16) === 1)!;
+    expect(planLine(g, { place: towns(g)[0] }, { place: far }).ok).toBe(false);
+    g.money = REGION_COST[1];
+    expect(unlockRegion(g)).toBe(true);
+    expect(planLine(g, { place: towns(g)[0] }, { place: far }).ok).toBe(true);
+  });
+});
+
+describe('offline, saves, goals', () => {
+  it('pays half the recent rate while away, for at most 8 hours', () => {
+    const g = newGame(1);
+    g.trains.push({} as never); g.rate = 10; g.savedAt = 0;
+    const r = offline(g, 100 * 3600 * 1000);
+    expect(r.secs).toBe(OFFLINE_CAP_H * 3600);
+    expect(r.money).toBe(Math.round(10 * OFFLINE_CAP_H * 3600 * 0.5));
+  });
+  it('round-trips a save, and fills in fields an older save lacks', () => {
+    const g = newGame(5);
+    const s = JSON.parse(serialize(g));
+    delete s.ach; delete s.up; delete s.stats.bestRate;
+    const back = deserialize(JSON.stringify(s))!;
+    expect(back.ach).toEqual([]); expect(back.up).toEqual({}); expect(back.stats.bestRate).toBe(0);
+    expect(deserialize('not json')).toBeNull();
+  });
+  it('has at least 15 achievements and pays goal rewards in order', () => {
+    expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(15);
+    const g = newGame(2);
+    const [a, b] = towns(g);
+    buildLine(g, planLine(g, { place: a }, { place: b }));
+    const m = g.money;
+    const r = checkProgress(g);
+    expect(r.goals[0]).toBe(GOALS[0]);
+    expect(g.money).toBe(m + GOALS[0].reward);
+  });
+  it('formats big numbers', () => {
+    expect(money(1234)).toBe('$1,234');
+    expect(money(25_000)).toBe('$25.0k');
+    expect(money(3_400_000)).toBe('$3.40M');
+    expect(money(2e9)).toBe('$2.00B');
+  });
+});
+
+describe('the arc', () => {
+  it('a greedy simulated player needs more than 3 hours to finish every goal', () => {
+    const { g, reached } = botPlay(1, 12);
+    expect(reached.length).toBe(GOALS.length);
+    expect(reached[reached.length - 1].t).toBeGreaterThan(3 * 3600);
+    expect(g.ach.length).toBeGreaterThanOrEqual(15);
+  }, 120000);
+});
