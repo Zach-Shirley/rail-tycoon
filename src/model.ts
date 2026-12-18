@@ -38,7 +38,7 @@ export const KIND: Record<Kind, { name: string; makes?: Cargo; perMin?: number; 
 };
 
 export const REGIONS = ['Greenvale', 'Iron Hills', 'Timberland', 'Capital Coast', 'Frontier Lakes'];
-export const REGION_COST = [0, 60_000, 400_000, 6_000_000, 25_000_000];
+export const REGION_COST = [0, 60_000, 400_000, 3_000_000, 20_000_000];
 export const REGION_BLURB = ['', 'Mines and a steelworks, and more towns', 'Forests, a factory and more farmland', 'The big Capital and its industry', 'Lakes, oil wells, a refinery and stone quarries. Towns there take fuel and stone'];
 
 // ---------- terrain ----------
@@ -93,6 +93,7 @@ export interface Game {
   goalsDone: string[];
   ach: string[];
   rate: number; // smoothed earnings, dollars per second
+  buyTier?: number; // engine for new trains the player picked; unset = the best they can afford
   nextId: number;
   savedAt: number;
 }
@@ -284,14 +285,16 @@ export interface Plan { ok: boolean; why?: string; path: [number, number][]; cos
 /** Where to put a new station for place p. Avoids spots that would also serve the far end, so the two ends stay apart and passengers have somewhere to go. */
 function stationSpot(g: Game, p: Place, toward: [number, number], taken: [number, number][], avoid: Place[] = []): [number, number] | null {
   // reuse a station that already serves this place
-  const near = servedBy(g, p).sort((s, t) => Math.hypot(s.x - toward[0], s.y - toward[1]) - Math.hypot(t.x - toward[0], t.y - toward[1]));
+  // reuse a station only when it was built for this place or stands right beside it, so lines keep sensible names
+  const near = servedBy(g, p).filter(s => s.name === p.name || s.name.startsWith(p.name + ' ') || Math.max(Math.abs(s.x - p.x), Math.abs(s.y - p.y)) <= 1)
+    .sort((s, t) => Math.hypot(s.x - toward[0], s.y - toward[1]) - Math.hypot(t.x - toward[0], t.y - toward[1]));
   if (near.length) return [near[0].x, near[0].y];
   let best: [number, number] | null = null, bd = Infinity;
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
     const x = p.x + dx, y = p.y + dy;
     if ((dx === 0 && dy === 0) || !open(g, x, y)) continue;
     const t = g.terrain[y * g.w + x];
-    if (t === T.Water || t === T.Rock || placeAt(g, x, y) || taken.some(q => q[0] === x && q[1] === y)) continue;
+    if (t === T.Water || t === T.Rock || placeAt(g, x, y) || stationAt(g, x, y) || taken.some(q => q[0] === x && q[1] === y)) continue;
     const R = reach(g), overlap = avoid.some(q => Math.max(Math.abs(q.x - x), Math.abs(q.y - y)) <= R);
     const d = Math.hypot(x - toward[0], y - toward[1]) + (Math.abs(dx) + Math.abs(dy)) * 0.6 + (t === T.Hill ? 2 : 0) + (overlap ? 100 : 0) + (dy === 1 && Math.abs(dx) <= 1 ? 1.5 : 0); // the tile under a place holds its name label
     if (d < bd) { bd = d; best = [x, y]; }
@@ -385,7 +388,7 @@ function spend(g: Game, n: number) { g.money -= n; g.stats.spent += n; }
 
 // ---------- buying ----------
 /** The best unlocked engine you can afford now (falls back to the newest, for showing its price). */
-export function affordableTier(g: Game) { for (let t = g.tier; t > 0; t--) if (g.money >= trainCost(t)) return t; return 0; }
+export function affordableTier(g: Game) { if (g.buyTier !== undefined && g.buyTier <= g.tier) return g.buyTier; for (let t = g.tier; t > 0; t--) if (g.money >= trainCost(t)) return t; return 0; }
 export function buyTrain(g: Game, l: Line, tier = g.tier, wagons = 2): Train | null {
   const cost = trainCost(tier, wagons);
   if (g.money < cost || lineTrains(g, l).length >= capacity(l, g) || tier > g.tier) return null;

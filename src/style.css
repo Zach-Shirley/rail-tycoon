@@ -87,3 +87,4 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 
 .tchip { border: 0; cursor: pointer; font-size: 12px; font-weight: 800; color: var(--ink); }
 .tchip:active { transform: translateY(1px); }
+.tchip.on { background: var(--green); color: #fff; }

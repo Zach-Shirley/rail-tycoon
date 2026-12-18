@@ -22,7 +22,6 @@ const resize = () => { view.resize(window.innerWidth, window.innerHeight); };
 window.addEventListener('resize', resize);
 resize();
 view.frame(fresh ? 0 : Math.max(0, g.regions.lastIndexOf(true)));
-if (!fresh) view.frame(0);
 
 let paused = false;
 let mode: 'none' | 'build' = 'none';
@@ -39,6 +38,7 @@ function hint(html: string) { const h = $('hint'); h.innerHTML = html; h.classLi
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const dot = (c: Cargo) => `<span class="dot" style="background:${CARGO[c].color}"></span>`;
 const btn = (act: string, label: string, ok = true, alt = false) => `<button type="button" class="btn${alt ? ' alt' : ''}" data-act="${act}" ${ok ? '' : 'disabled'}>${label}</button>`;
+const chipTurn = new Map<string, number>();
 const stationOf = (id: number) => g.stations.find(s => s.id === id)!;
 const lineName = (l: Line) => `${stationOf(l.a).name} ⇄ ${stationOf(l.b).name}`;
 
@@ -72,7 +72,9 @@ function flows(a: Place[], b: Place[]): string[] {
     for (const p of from) {
       const k = KIND[p.kind];
       if (k.makes && takes.has(k.makes) && !(k.makes === 'pax' && !to.some(q => q.kind === 'town' && !from.includes(q)))) out.push(`${dot(k.makes)}${CARGO[k.makes].name} ${arrow}`);
-      for (const [inp, made] of Object.entries(k.turns ?? {}) as [Cargo, Cargo][]) if (takes.has(made)) out.push(`${dot(made)}${CARGO[made].name} ${arrow} <small>(once it gets ${CARGO[inp].name.toLowerCase()})</small>`);
+      const made = new Map<Cargo, string[]>();
+      for (const [inp, m] of Object.entries(k.turns ?? {}) as [Cargo, Cargo][]) if (takes.has(m)) made.set(m, [...(made.get(m) ?? []), CARGO[inp].name.toLowerCase()]);
+      for (const [m, ins] of made) out.push(`${dot(m)}${CARGO[m].name} ${arrow} <small>(once it gets ${ins.join(' or ')})</small>`);
     }
   };
   one(a, b, '→'); one(b, a, '←');
@@ -141,9 +143,12 @@ function placeSheet(p: Place) {
     const locked = !g.regions[regionOf(p.y)];
     const makes = k.makes ? `<b>${count(output(g, p))}</b> ${CARGO[k.makes].name.toLowerCase()} a minute${p.kind !== 'town' && p.level > 1.01 ? ` (busy: ×${p.level.toFixed(2)})` : ''}` : '';
     const turns = Object.entries(k.turns ?? {}).map(([a, b]) => `${dot(a as Cargo)}${CARGO[a as Cargo].name} → ${dot(b as Cargo)}${CARGO[b as Cargo].name}`).join(', ');
+    // where what it makes should go, so a pile of steel at a steelworks says "to a factory"
+    const outs = [...new Set([k.makes, ...Object.values(k.turns ?? {})].filter(Boolean) as Cargo[])];
+    const goes = outs.map(c => { const to = (Object.keys(KIND) as (keyof typeof KIND)[]).filter(q => KIND[q].takes.includes(c)).map(q => q === 'town' ? 'towns' : `a ${KIND[q].name.toLowerCase()}`); return to.length ? `${dot(c)}${CARGO[c].name} goes to ${to.join(' or ')}.` : ''; }).filter(Boolean).join(' ');
     return `<h2>${p.kind === 'town' ? '🏘' : '🏭'} ${esc(p.name)}</h2>
       ${p.kind === 'town' ? `<p><b>${count(p.pop)}</b> people. Towns grow when trains bring passengers, food and goods.</p>` : `<p>${k.name}.</p>`}
-      ${makes ? `<p>Makes ${makes}${k.makes ? ' ' + dot(k.makes) : ''}.</p>` : ''}${turns ? `<p>Turns ${turns}.</p>` : ''}
+      ${makes ? `<p>Makes ${makes}${k.makes ? ' ' + dot(k.makes) : ''}.</p>` : ''}${turns ? `<p>Turns ${turns}.</p>` : ''}${goes && p.kind !== 'town' ? `<p>${goes}</p>` : ''}
       ${k.takes.length ? `<h3>Takes</h3><div class="chips">${k.takes.map(c => `<span class="chip">${dot(c)}${CARGO[c].name}</span>`).join('')}</div>` : ''}
       <h3>Service</h3><p>${locked ? `🔒 In ${REGIONS[regionOf(p.y)]}, still locked.` : served.length ? `Served by ${served.map(s => esc(s.name)).join(', ')}.` : 'No station yet. Tap 🛤 Build to join it to the network.'}</p>`;
   };
@@ -168,13 +173,16 @@ function lineRow(l: Line) {
   // alike trains share one chip ("Express 10w ×4"), so a busy line stays one short row
   const groups = new Map<string, Train[]>();
   for (const t of ts) { const k = `${t.tier}-${t.wagons}`; groups.set(k, [...(groups.get(k) ?? []), t]); }
-  const chips = [...groups.values()].map(list => { const t = list[0]; return `<button type="button" class="chip tchip" data-act="pick-train:${t.id}" style="border-left:4px solid ${TIERS[t.tier].color}">🚆 ${TIERS[t.tier].name} ${t.wagons}w${list.length > 1 ? ` ×${list.length}` : ''}</button>`; }).join('');
-  return `<div class="row"><div class="grow" data-act="focus:${l.id}"><b>${esc(lineName(l))}</b><small>${lineLen(l)} tiles · ${ts.length}/${cap} trains${l.loops ? ` · ${l.loops} passing loop${l.loops > 1 ? 's' : ''}` : ''}</small>${chips ? `<div class="chips">${chips}</div>` : ''}</div>
+  const chips = [...groups.values()].map(list => { const t = list[0]; return `<button type="button" class="chip tchip" data-act="pick-train:${list.map(q => q.id).join('.')}" style="border-left:4px solid ${TIERS[t.tier].color}">🚆 ${TIERS[t.tier].name} ${t.wagons}w${list.length > 1 ? ` ×${list.length}` : ''}</button>`; }).join('');
+  return `<div class="row"><div class="grow" data-act="focus:${l.id}"><b>${esc(lineName(l))}</b><small>${lineLen(l)} tiles · ${ts.length}/${cap} trains${l.loops ? ` · ${l.loops} loop${l.loops > 1 ? 's' : ''}` : ''}${ts.length ? ` · earned ${money(lineEarned(l))}` : ''}</small>${chips ? `<div class="chips">${chips}</div>` : ''}</div>
     ${ts.length < cap ? btn(`train:${l.id}`, `+ ${TIERS[tier].name} ${money(tc)}`, g.money >= tc) : l.loops < MAX_LOOPS ? btn(`loop:${l.id}`, `+ Loop ${money(loopCost(lineLen(l), l.loops))}`, g.money >= loopCost(lineLen(l), l.loops)) : '<span class="chip">Full</span>'}</div>`;
 }
+const lineEarned = (l: Line) => lineTrains(g, l).reduce((a, t) => a + t.earned, 0);
 function linesSheet() {
-  return `<h2>Lines</h2><p>Each line runs one train. Add a <b>passing loop</b> so another train can share the track (up to ${MAX_LOOPS} loops).</p>
-    ${g.lines.map(lineRow).join('') || '<p>No lines yet. Tap 🛤 Build to lay your first track.</p>'}`;
+  const per = 1 + lvl(g, 'signals');
+  const pick = g.tier > 0 ? `<div class="chips" style="margin:6px 0">New trains: ${[-1, ...TIERS.slice(0, g.tier + 1).map((_, i) => i)].map(i => `<button type="button" class="chip tchip${(g.buyTier ?? -1) === i ? ' on' : ''}" data-act="buy-tier:${i}">${i < 0 ? 'Best I can afford' : TIERS[i].name}</button>`).join('')}</div>` : '';
+  return `<h2>Lines</h2><p>A line runs one train. Each <b>passing loop</b> fits ${per === 1 ? 'one more train' : `${per} more trains (block signals)`}, up to ${MAX_LOOPS} loops. Busiest lines first.</p>${pick}
+    ${[...g.lines].sort((a, b) => lineEarned(b) - lineEarned(a)).map(lineRow).join('') || '<p>No lines yet. Tap 🛤 Build to lay your first track.</p>'}`;
 }
 function shopSheet() {
   const nt = TIERS[g.tier + 1], nr = nextRegion(g);
@@ -220,7 +228,16 @@ $('sheet').addEventListener('click', e => {
   else if (act === 'tier') ok(unlockTier(g), `${TIERS[g.tier].name} engines unlocked!`);
   else if (act === 'region') { const r = nextRegion(g); if (unlockRegion(g)) { sfx.goal(); view.dirty = true; toast(`🗺 ${REGIONS[r!]} is yours!`); save(); closeSheet(); view.frame(r!); return; } sfx.no(); }
   else if (act === 'up') ok(buyUpgrade(g, arg), 'Upgrade bought');
-  else if (act === 'pick-train') { const t = g.trains.find(q => q.id === id); if (t) { sfx.ui(); centerOn(view.trainPos(t)); view.selected = { kind: 'train', id }; openSheet('thing', trainSheet(t)); } return; }
+  else if (act === 'buy-tier') { g.buyTier = id < 0 ? undefined : id; sfx.ui(); }
+  else if (act === 'pick-train') {
+    // a chip for several alike trains opens the next one each tap
+    const ids = arg.split('.').map(Number), key = arg;
+    const n = (chipTurn.get(key) ?? -1) + 1; chipTurn.set(key, n);
+    const tid = ids[n % ids.length];
+    const t = g.trains.find(q => q.id === tid);
+    if (t) { sfx.ui(); centerOn(view.trainPos(t)); view.selected = { kind: 'train', id: tid }; if (ids.length > 1) toast(`Train ${(n % ids.length) + 1} of ${ids.length}`, 1200); openSheet('thing', trainSheet(t)); }
+    return;
+  }
   else if (act === 'focus') { const l = g.lines.find(q => q.id === id)!; const m = l.path[Math.floor(l.path.length / 2)]; view.cam.x = (m[0] + 0.5) * TILE; view.cam.y = (m[1] + 0.5) * TILE; view.clampCam(); sfx.ui(); }
   else if (act === 'reset') {
     showModal(`<h2>Start a new map?</h2><p>Your railway, money and goals start over. Achievements are lost too.</p>
@@ -344,8 +361,10 @@ function updateHud(force = false) {
   $('money').textContent = money(g.money);
   $('rate').textContent = `${money(perMinute(g))}/min`;
   const q = GOALS[g.goal];
-  $('goal-text').textContent = q ? `🎯 ${q.text}` : '🏆 Every goal done. Keep growing your empire!';
   const pr = q?.progress?.(g);
+  // counts for things like trains and grain; money goals have the bar alone (their text already names the sum)
+  const showCount = pr && q && !/\$/.test(q.text);
+  $('goal-text').textContent = q ? `🎯 ${q.text}${showCount ? ` (${count(pr![0])}/${count(pr![1])})` : ''}` : '🏆 Every goal done. Keep growing your empire!';
   ($('goal-bar') as HTMLElement).style.width = q ? `${pr ? Math.round((pr[0] / pr[1]) * 100) : 0}%` : '100%';
   if (sheetKey === 'lines' || sheetKey === 'shop' || sheetKey === 'thing') refreshSheet();
 }

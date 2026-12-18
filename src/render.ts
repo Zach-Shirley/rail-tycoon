@@ -122,6 +122,19 @@ export class View {
       const px = -(by - ay) / TILE * 4.2, py = (bx - ax) / TILE * 4.2;
       for (const s of [-1, 1]) { c.beginPath(); c.moveTo(ax + px * s, ay + py * s); c.lineTo(bx + px * s, by + py * s); c.stroke(); }
     });
+    // passing loops: a short siding beside the main line, spread evenly along it
+    c.strokeStyle = COL.rail; c.lineWidth = 1.8; c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const l of g.lines) for (let k = 1; k <= l.loops; k++) {
+      const i = Math.round((l.path.length - 1) * k / (l.loops + 1));
+      if (i < 1 || i + 2 > l.path.length - 1) continue;
+      const P = (j: number) => ({ x: (l.path[j][0] + 0.5) * TILE, y: (l.path[j][1] + 0.5) * TILE });
+      const a = P(i - 1), b = P(i), d = P(i + 1), e = P(i + 2);
+      const dx = e.x - a.x, dy = e.y - a.y, n = Math.hypot(dx, dy) || 1, ox = -dy / n * 10, oy = dx / n * 10;
+      for (const s of [-3.2, 3.2]) {
+        const sx = -dy / n * s, sy = dx / n * s;
+        c.beginPath(); c.moveTo(a.x + sx, a.y + sy); c.lineTo(b.x + ox + sx, b.y + oy + sy); c.lineTo(d.x + ox + sx, d.y + oy + sy); c.lineTo(e.x + sx, e.y + sy); c.stroke();
+      }
+    }
     // places
     for (const p of g.places) this.paintPlace(c, p);
     // stations
@@ -216,8 +229,9 @@ export class View {
     c.font = '600 9.5px system-ui, sans-serif'; c.textAlign = 'center';
     const label = p.kind === 'town' ? `${p.name} · ${count(p.pop)}` : p.name;
     const tw = c.measureText(label).width + 8;
-    c.fillStyle = 'rgba(255,255,255,0.82)'; rrect(c, cx - tw / 2, cy + 15, tw, 13, 6); c.fill();
-    c.fillStyle = '#33343c'; c.fillText(label, cx, cy + 25);
+    const lx = Math.max(tw / 2 + 2, Math.min(this.g.w * TILE - tw / 2 - 2, cx)); // keep labels on the map at its edges
+    c.fillStyle = 'rgba(255,255,255,0.82)'; rrect(c, lx - tw / 2, cy + 15, tw, 13, 6); c.fill();
+    c.fillStyle = '#33343c'; c.fillText(label, lx, cy + 25);
   }
 
   /** Towns repaint when they gain a house, the mill sails turn: refresh the cached layer now and then. */
