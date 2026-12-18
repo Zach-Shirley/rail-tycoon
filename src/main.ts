@@ -181,8 +181,9 @@ function lineRow(l: Line) {
   // this line's own pull: what its trains add at its stations (a busier line sharing a station can lift it further)
   const trade = busyBonus(ts.length);
   // preview: roughly what one more train adds, before you pay for it
-  const gain = ts.length < cap ? 0.85 * (lineEstimate(g, l, [...ts, { tier, wagons: 2 }]) - lineEstimate(g, l, ts)) : 0;
-  const preview = ts.length < cap ? ` · next train about <b>+${money(Math.max(0, gain))}/min</b>` : '';
+  const canGrow = ts.length < cap || l.loops < MAX_LOOPS;
+  const gain = canGrow ? 0.85 * (lineEstimate(g, l, [...ts, { tier, wagons: 2 }]) - lineEstimate(g, l, ts)) : 0;
+  const preview = canGrow ? ` · ${ts.length < cap ? 'next train' : 'a loop and a train'} about <b>+${money(Math.max(0, gain))}/min</b>` : '';
   return `<div class="row"><div class="grow" data-act="focus:${l.id}"><b>${esc(lineName(l))}</b><small>${lineLen(l)} tiles · ${ts.length}/${cap} trains${trade > 1.01 ? ` · trade ×${trade.toFixed(2)}` : ''}${preview}${l.loops ? ` · ${l.loops} loop${l.loops > 1 ? 's' : ''}` : ''}${ts.length ? ` · earned ${money(lineEarned(l))}` : ''}</small>${chips ? `<div class="chips">${chips}</div>` : ''}</div>
     ${ts.length < cap ? btn(`train:${l.id}`, `+ ${TIERS[tier].name} ${money(tc)}`, g.money >= tc) : l.loops < MAX_LOOPS ? btn(`loop:${l.id}`, `+ Loop ${money(loopCost(lineLen(l), l.loops))}`, g.money >= loopCost(lineLen(l), l.loops)) : lvl(g, 'signals') < 2 ? '<span class="chip">Full: signals in 🛒 fit more</span>' : '<span class="chip">Full</span>'}</div>`;
 }
