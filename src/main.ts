@@ -1,5 +1,5 @@
 import './style.css';
-import { type Kind, upgradeAll, upgradeAllCost, lineEstimate, callsAt, busyBonus, BUSY_STEP, BUSY_MAX,
+import { type Kind, planEstimate, upgradeAll, upgradeAllCost, lineEstimate, callsAt, busyBonus, BUSY_STEP, BUSY_MAX,
   newGame, tick, checkProgress, planLine, buildLine, buyTrain, addWagon, upgradeTrain, upgradeCost, buyLoop, unlockTier, buyUpgrade, unlockRegion, nextRegion, sellTrain, offline,
   serialize, deserialize, SAVE_KEY, GOALS, ACHIEVEMENTS, UPGRADES, TIERS, REGIONS, REGION_COST, KIND, CARGO, MAX_LOOPS, OFFLINE_CAP_H,
   trainCost, wagonCost, loopCost, lineTrains, capacity, lineLen, catchment, accepts, output, servedBy, lvl, reach, regionOf, perMinute, money, count, duration, trainCap,
@@ -117,7 +117,7 @@ function buildTap(target: { kind: string; id: number }) {
   const nameA = esc(p.nameA ?? ''), nameB = esc(p.nameB ?? '');
   openSheet('build', () => `<h2>${nameA} ⇄ ${nameB}</h2>
     <p>${p.path.length - 1} tiles of track${p.bridges ? `, ${p.bridges} bridge tile${p.bridges > 1 ? 's' : ''}` : ''}${p.newA || p.newB ? `, ${(p.newA ? 1 : 0) + (p.newB ? 1 : 0)} new station${p.newA && p.newB ? 's' : ''}` : ''}.</p>
-    <h3>It will carry</h3>${fl.length ? `<div>${fl.map(f => `<div class="chip" style="display:inline-block;margin:2px">${f}</div>`).join('')}</div>` : '<p>Nothing yet: neither end makes what the other end takes. Try joining a farm to a mill, a mine to a steelworks, or two towns.</p>'}
+    <h3>It will carry</h3>${fl.length ? `<div>${fl.map(f => `<div class="chip" style="display:inline-block;margin:2px">${f}</div>`).join('')}</div><p>With one ${TIERS[affordableTier(g)].name} train, about <b>+${money(0.85 * planEstimate(g, p, affordableTier(g)))}/min</b>.</p>` : '<p>Nothing yet: neither end makes what the other end takes. Try joining a farm to a mill, a mine to a steelworks, or two towns.</p>'}
     <p>Track: grass $120 a tile, forest $200, hills $450, bridges $1,600; stations $1,500. Track you already own is free.</p>
     <div class="row" style="margin-top:10px"><div class="grow"><b>${money(p.cost)}</b><small>You have ${money(g.money)}</small></div>${btn('cancel-plan', 'Cancel', true, true)}${btn('build-plan', 'Build line', g.money >= p.cost)}</div>`);
   hint('');

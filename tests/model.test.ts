@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { capacity, busyBonus, upgradeAll, upgradeAllCost, newGame, planLine, buildLine, buyTrain, tick, offline, serialize, deserialize, checkProgress, money, unlockRegion, REGION_COST, GOALS, ACHIEVEMENTS, OFFLINE_CAP_H, lineLen, type Game } from '../src/model';
+import { capacity, busyBonus, upgradeAll, upgradeAllCost, planEstimate, lineEstimate, newGame, planLine, buildLine, buyTrain, tick, offline, serialize, deserialize, checkProgress, money, unlockRegion, REGION_COST, GOALS, ACHIEVEMENTS, OFFLINE_CAP_H, lineLen, type Game } from '../src/model';
 import { botPlay } from '../scripts/sim';
 
 const towns = (g: Game) => g.places.filter(p => p.kind === 'town' && g.regions[Math.floor(p.y / 16)]);
@@ -99,6 +99,17 @@ describe('frontier lakes and signals', () => {
     expect(capacity(l, g)).toBe(3);
     g.up.signals = 2;
     expect(capacity(l, g)).toBe(7);
+  });
+  it('previews a planned line without changing the game, close to the built line', () => {
+    const g = newGame(3);
+    const [a, b] = towns(g);
+    const plan = planLine(g, { place: a }, { place: b });
+    const before = JSON.stringify(g.stations);
+    const guess = planEstimate(g, plan, 0);
+    expect(JSON.stringify(g.stations)).toBe(before);
+    expect(guess).toBeGreaterThan(0);
+    const l = buildLine(g, plan)!;
+    expect(lineEstimate(g, l, [{ tier: 0, wagons: 2 }])).toBeCloseTo(guess, 0);
   });
   it('upgrades every older train as far as the money goes', () => {
     const g = newGame(3);

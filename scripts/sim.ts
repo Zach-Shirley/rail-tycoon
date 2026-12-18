@@ -1,6 +1,6 @@
 // Simulated player: a greedy bot plays the real rules at accelerated time and logs when each goal is reached.
 // It measures the length of the arc (the brief asks for at least 3 hours of goals). Usage: npm run sim -- [seed] [hours]
-import { newGame, tick, checkProgress, planLine, buildLine, buyTrain, addWagon, upgradeTrain, upgradeCost, buyLoop, unlockTier, buyUpgrade, unlockRegion, nextRegion,
+import { newGame, tick, checkProgress, planLine, buildLine, buyTrain, addWagon, upgradeTrain, upgradeCost, upgradeAll, buyLoop, unlockTier, buyUpgrade, unlockRegion, nextRegion,
   GOALS, ACHIEVEMENTS, KIND, TIERS, UPGRADES, REGION_COST, trainCost, lineTrains, capacity, loopCost, lineLen, lvl, output, regionOf, money, duration, perMinute, MAX_LOOPS,
   type Game, type Place, type Cargo } from '../src/model';
 
@@ -46,7 +46,9 @@ export function botPlay(seed: number, hours: number, log = false) {
     const r = nextRegion(g);
     if (r !== null && g.money >= REGION_COST[r]) { unlockRegion(g); say(`REGION ${r}`); continue; }
     if (g.tier + 1 < TIERS.length && g.money >= TIERS[g.tier + 1].unlock * 1.2) { unlockTier(g); say(`engine tier ${TIERS[g.tier].name}`); }
-    for (const t of g.trains) if (t.tier < g.tier && g.money > upgradeCost(t) * 2) upgradeTrain(g, t);
+    // BULK=1 plays like someone who presses "Upgrade older trains" whenever there is money
+    if (process.env.BULK) upgradeAll(g);
+    else for (const t of g.trains) if (t.tier < g.tier && g.money > upgradeCost(t) * 2) upgradeTrain(g, t);
     for (const u of UPGRADES) if (lvl(g, u.id) < u.max && g.money > u.cost(lvl(g, u.id)) * 1.5) { buyUpgrade(g, u.id); say(`upgrade ${u.name} ${lvl(g, u.id)}`); }
     // 3. the best new line we can afford
     const open = g.places.filter(p => g.regions[regionOf(p.y)]);

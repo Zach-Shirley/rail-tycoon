@@ -311,6 +311,16 @@ export function lineEstimate(g: Game, l: Line, trains: { tier: number; wagons: n
   }
   return total;
 }
+/** The same rough guess for a planned line with one new train, before it is built. Leaves the game unchanged. */
+export function planEstimate(g: Game, p: Plan, tier = g.tier): number {
+  if (!p.ok) return 0;
+  const temp: Station[] = [];
+  const at = (xy: [number, number], id: number) => stationAt(g, xy[0], xy[1]) ?? (temp.push({ id, x: xy[0], y: xy[1], name: '', stock: {} }), temp[temp.length - 1]);
+  const sa = at(p.a, -1), sb = at(p.b, -2);
+  g.stations.push(...temp);
+  try { return lineEstimate(g, { id: -1, a: sa.id, b: sb.id, path: p.path, loops: 0 } as Line, [{ tier, wagons: 2 }]); }
+  finally { g.stations.splice(g.stations.length - temp.length, temp.length); }
+}
 export const trainCap = (t: Train) => t.wagons * WAGON_CAP;
 export const trainCost = (tier: number, wagons = 2) => TIERS[tier].cost + wagons * wagonCost(tier);
 export const totalTrains = (g: Game) => g.trains.length;
