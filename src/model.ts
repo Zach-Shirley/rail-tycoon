@@ -272,16 +272,17 @@ export function servedBy(g: Game, p: Place): Station[] {
   const R = reach(g);
   return g.stations.filter(s => Math.max(Math.abs(p.x - s.x), Math.abs(p.y - s.y)) <= R);
 }
-/** How many trains call at each station (trains on every line that stops there). */
+/** The busiest line at each station: the most trains any one line stopping there runs. Counted per line, so a hub
+ *  where many one-train lines meet gains nothing until you fill one of them. */
 export function callsAt(g: Game): Map<number, number> {
   const per = new Map<number, number>();
   for (const t of g.trains) per.set(t.line, (per.get(t.line) ?? 0) + 1);
   const m = new Map<number, number>();
-  for (const l of g.lines) { const n = per.get(l.id) ?? 0; for (const id of [l.a, l.b]) m.set(id, (m.get(id) ?? 0) + n); }
+  for (const l of g.lines) { const n = per.get(l.id) ?? 0; for (const id of [l.a, l.b]) m.set(id, Math.max(m.get(id) ?? 0, n)); }
   return m;
 }
 /** Busy stations draw more trade: each train after the first that calls there adds BUSY_STEP to the output of the places it serves. */
-export const BUSY_STEP = 0.35, BUSY_MAX = 2;
+export const BUSY_STEP = 0.35, BUSY_MAX = 3;
 export const busyBonus = (trains: number) => Math.min(BUSY_MAX, 1 + BUSY_STEP * Math.max(0, trains - 1));
 export const trainCap = (t: Train) => t.wagons * WAGON_CAP;
 export const trainCost = (tier: number, wagons = 2) => TIERS[tier].cost + wagons * wagonCost(tier);
@@ -573,7 +574,7 @@ export const GOALS: Goal[] = [
   { id: 'rate2500', text: 'Earn $3,500 a minute', reward: 10_000, done: g => perMinute(g) >= 3500, progress: prog(perMinute, 3500) },
   { id: 'wagons', text: 'Give a train 5 wagons', reward: 12_000, done: g => g.trains.some(t => t.wagons >= 5) },
   { id: 'iron', text: 'Buy the Iron Hills region', reward: 15_000, done: g => g.regions[1] },
-  { id: 'ore1k', text: 'Deliver 1,000 ore to a steelworks', reward: 20_000, done: g => g.stats.delivered.ore >= 1000, progress: prog(del('ore'), 1000) },
+  { id: 'ore1k', text: 'Deliver 600 ore to a steelworks', reward: 20_000, done: g => g.stats.delivered.ore >= 600, progress: prog(del('ore'), 600) },
   { id: 'trains8', text: 'Run 8 trains', reward: 20_000, done: g => g.trains.length >= 8, progress: prog(g => g.trains.length, 8) },
   { id: 'rate5k', text: 'Earn $5,000 a minute', reward: 30_000, done: g => perMinute(g) >= 5000, progress: prog(perMinute, 5000) },
   { id: 'pop2500', text: 'Grow a town to 2,500 people', reward: 40_000, done: g => maxPop(g) >= 2500, progress: prog(maxPop, 2500) },

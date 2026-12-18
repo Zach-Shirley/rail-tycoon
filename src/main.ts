@@ -154,7 +154,7 @@ function placeSheet(p: Place) {
       ${p.kind === 'town' ? `<p><b>${count(p.pop)}</b> people. Towns grow when trains bring passengers, food and goods.</p>` : `<p>${k.name}.</p>`}
       ${makes ? `<p>Makes ${k.makes ? dot(k.makes) : ''}${makes}.</p>` : ''}${turns ? `<p>Turns ${turns}.</p>` : ''}${goes && p.kind !== 'town' ? `<p>${goes}</p>` : ''}
       ${k.takes.length ? `<h3>Takes</h3><div class="chips">${k.takes.map(c => `<span class="chip">${dot(c)}${CARGO[c].name}</span>`).join('')}</div>` : ''}
-      <h3>Service</h3><p>${locked ? `🔒 In ${REGIONS[regionOf(p.y)]}, still locked.` : served.length ? `Served by ${served.map(s => esc(s.name)).join(', ')}.` : 'No station yet. Tap 🛤 Build to join it to the network.'}</p>`;
+      <h3>Service</h3><p>${locked ? `🔒 In ${REGIONS[regionOf(p.y)]}, still locked.` : served.length ? `Served by ${served.length > 1 ? 'stations' : 'the station'} ${served.map(s => `<b>${esc(s.name)}</b>`).join(', ')}.` : 'No station yet. Tap 🛤 Build to join it to the network.'}</p>`;
   };
 }
 function trainSheet(t: Train) {
@@ -186,7 +186,7 @@ const lineEarned = (l: Line) => lineTrains(g, l).reduce((a, t) => a + t.earned, 
 function linesSheet() {
   const per = 1 + lvl(g, 'signals');
   const pick = g.tier > 0 ? `<div class="chips" style="margin:6px 0">New trains: ${[-1, ...TIERS.slice(0, g.tier + 1).map((_, i) => i)].map(i => `<button type="button" class="chip tchip${(g.buyTier ?? -1) === i ? ' on' : ''}" data-act="buy-tier:${i}">${i < 0 ? 'Best I can afford' : TIERS[i].name}</button>`).join('')}</div>` : '';
-  return `<h2>Lines</h2><p>A line runs one train. Each <b>passing loop</b> fits ${per === 1 ? 'one more train' : `${per} more trains (block signals)`}, up to ${MAX_LOOPS} loops. Busy stations draw trade: every extra train calling at a station makes the places it serves send ${Math.round(BUSY_STEP * 100)}% more, up to ×${BUSY_MAX}. Busiest lines first.</p>${pick}
+  return `<h2>Lines</h2><p>A line runs one train. Each <b>passing loop</b> fits ${per === 1 ? 'one more train' : `${per} more trains (block signals)`}, up to ${MAX_LOOPS} loops. Busy lines draw trade: every extra train on a line makes the places at its stations send ${Math.round(BUSY_STEP * 100)}% more, up to ×${BUSY_MAX}. Busiest lines first.</p>${pick}
     ${[...g.lines].sort((a, b) => lineEarned(b) - lineEarned(a)).map(lineRow).join('') || '<p>No lines yet. Tap 🛤 Build to lay your first track.</p>'}`;
 }
 function shopSheet() {

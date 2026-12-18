@@ -103,7 +103,7 @@ describe('frontier lakes and signals', () => {
   it('a station draws more trade the more trains call there, so filling a line pays', () => {
     expect(busyBonus(1)).toBe(1);
     expect(busyBonus(3)).toBeCloseTo(1.7);
-    expect(busyBonus(50)).toBe(2);
+    expect(busyBonus(50)).toBe(3);
     const stockAfter = (trains: number) => {
       const g = newGame(3);
       const [a, b] = towns(g);
