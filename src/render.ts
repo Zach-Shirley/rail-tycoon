@@ -176,9 +176,8 @@ export class View {
         c.fillStyle = '#b8423a'; c.fillRect(-4, -12, 10, 9); c.fillStyle = '#8f2f2a'; c.beginPath(); c.moveTo(-6, -11); c.lineTo(1, -17); c.lineTo(8, -11); c.fill();
       } else if (p.kind === 'mill') {
         c.fillStyle = '#efe3c9'; c.beginPath(); c.moveTo(-7, 9); c.lineTo(-4, -6); c.lineTo(4, -6); c.lineTo(7, 9); c.fill();
-        c.save(); c.translate(0, -6); c.rotate(this.time * 0.8); c.fillStyle = '#7a5b3c';
-        for (let k = 0; k < 4; k++) { c.rotate(Math.PI / 2); c.fillRect(-1.5, 0, 3, 13); }
-        c.restore();
+        if (!this.g.regions[Math.floor(p.y / 16)]) { c.save(); c.translate(0, -6); c.fillStyle = '#7a5b3c'; for (let k = 0; k < 4; k++) { c.rotate(Math.PI / 2); c.fillRect(-1.5, 0, 3, 13); } c.restore(); }
+        // open land: the sails are drawn every frame in draw(), so they turn
       } else if (p.kind === 'mine') {
         c.fillStyle = '#8b7e72'; c.beginPath(); c.ellipse(0, 4, 14, 10, 0, Math.PI, 0); c.fill();
         c.fillStyle = '#2f2a28'; c.beginPath(); c.arc(0, 6, 5, Math.PI, 0); c.fill();
@@ -220,6 +219,16 @@ export class View {
     c.setTransform(this.dpr * z, 0, 0, this.dpr * z, this.dpr * (this.w / 2 - this.cam.x * z), this.dpr * (this.h / 2 - this.cam.y * z));
     c.imageSmoothingEnabled = true;
     c.drawImage(this.layer, 0, 0, g.w * TILE, g.h * TILE);
+    // windmill sails turn (faster when the mill is busy)
+    for (const p of g.places) {
+      if (p.kind !== 'mill') continue;
+      if (!g.regions[Math.floor(p.y / 16)]) continue; // locked land keeps its still sails in the cached layer
+      const busy = p.level > 1.01 || g.stations.some(s => Math.max(Math.abs(s.x - p.x), Math.abs(s.y - p.y)) <= 3) ? 1.6 : 0.5;
+      c.save(); c.translate((p.x + 0.5) * TILE, (p.y + 0.5) * TILE - 6); c.rotate(this.time * busy + p.id); c.fillStyle = '#7a5b3c';
+      for (let k = 0; k < 4; k++) { c.rotate(Math.PI / 2); c.fillRect(-1.5, 0, 3, 13); }
+      c.fillStyle = '#5a4129'; c.beginPath(); c.arc(0, 0, 2.2, 0, 7); c.fill();
+      c.restore();
+    }
     // build hints
     for (const id of this.pulse) {
       const p = g.places.find(q => q.id === id); if (!p) continue;

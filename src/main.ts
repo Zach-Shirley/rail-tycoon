@@ -370,7 +370,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', save);
 
 function welcomeBack(secs: number, m: number) {
-  showModal(`<h2>Welcome back!</h2><p>You were away ${duration(secs)}${secs >= OFFLINE_CAP_H * 3600 - 1 ? ` (trains earn for up to ${OFFLINE_CAP_H} hours)` : ''}. Your trains kept running at half speed while you were gone.</p>
+  showModal(`<h2>Welcome back!</h2><p>You were away ${duration(secs)}${secs >= OFFLINE_CAP_H * 3600 - 1 ? ` (trains earn for up to ${OFFLINE_CAP_H} hours)` : ''}. Your trains kept working and earned half their usual pay while you were gone.</p>
     <div class="big">+${money(m)}</div><button type="button" class="btn wide" data-m="ok">Collect</button>`);
   sfx.coin(true);
 }
