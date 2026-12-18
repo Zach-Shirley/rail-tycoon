@@ -81,7 +81,8 @@ export interface Game {
   tier: number; // highest engine tier unlocked
   up: Record<string, number>;
   stats: Stats;
-  goal: number;
+  goal: number; // index of the first goal not yet done
+  goalsDone: string[];
   ach: string[];
   rate: number; // smoothed earnings, dollars per second
   nextId: number;
@@ -155,7 +156,7 @@ export function newGame(seed = Math.floor(Math.random() * 1e9)): Game {
     v: 1, seed, w: W, h: H, terrain, places, stations: [], lines: [], trains: [],
     money: 20_000, time: 0, regions: [true, false, false, false], tier: 0, up: {},
     stats: { earned: 0, spent: 0, delivered: { pax: 0, grain: 0, ore: 0, wood: 0, food: 0, steel: 0, goods: 0 }, trips: 0, bridges: 0, bestRate: 0, longest: 0 },
-    goal: 0, ach: [], rate: 0, nextId: 1, savedAt: Date.now(),
+    goal: 0, goalsDone: [], ach: [], rate: 0, nextId: 1, savedAt: Date.now(),
   };
 }
 
@@ -452,37 +453,48 @@ export function offline(g: Game, now: number): { secs: number; money: number } {
 }
 
 // ---------- goals and achievements ----------
-export interface Goal { text: string; reward: number; done: (g: Game) => boolean; progress?: (g: Game) => [number, number] }
+export interface Goal { id: string; text: string; reward: number; done: (g: Game) => boolean; progress?: (g: Game) => [number, number] }
 const maxPop = (g: Game) => Math.max(...g.places.filter(p => p.kind === 'town').map(p => p.pop));
 const del = (c: Cargo) => (g: Game) => g.stats.delivered[c];
 const prog = (f: (g: Game) => number, n: number) => (g: Game): [number, number] => [Math.min(n, f(g)), n];
 export const GOALS: Goal[] = [
-  { text: 'Join two towns with a line: tap 🛤 Build, then two towns', reward: 1500, done: g => g.lines.length >= 1 },
-  { text: 'Buy a train for your line', reward: 1500, done: g => g.trains.length >= 1 },
-  { text: 'Earn your first $3,000', reward: 2000, done: g => g.stats.earned >= 3000, progress: prog(g => g.stats.earned, 3000) },
-  { text: 'Carry grain from a farm to the mill', reward: 3000, done: g => g.stats.delivered.grain >= 100, progress: prog(del('grain'), 100) },
-  { text: 'Bring food from the mill to a town', reward: 4000, done: g => g.stats.delivered.food >= 80, progress: prog(del('food'), 80) },
-  { text: 'Run 3 lines', reward: 5000, done: g => g.lines.length >= 3, progress: prog(g => g.lines.length, 3) },
-  { text: 'Earn $1,000 a minute', reward: 6000, done: g => perMinute(g) >= 1000, progress: prog(perMinute, 1000) },
-  { text: 'Unlock diesel engines in the Shop', reward: 5000, done: g => g.tier >= 1 },
-  { text: 'Grow a town to 1,000 people', reward: 8000, done: g => maxPop(g) >= 1000, progress: prog(maxPop, 1000) },
-  { text: 'Add a passing loop so a line can run 2 trains', reward: 8000, done: g => g.lines.some(l => l.loops > 0) },
-  { text: 'Buy the Iron Hills region', reward: 15_000, done: g => g.regions[1] },
-  { text: 'Deliver 1,000 ore to a steelworks', reward: 20_000, done: g => g.stats.delivered.ore >= 1000, progress: prog(del('ore'), 1000) },
-  { text: 'Run 8 trains', reward: 20_000, done: g => g.trains.length >= 8, progress: prog(g => g.trains.length, 8) },
-  { text: 'Earn $5,000 a minute', reward: 30_000, done: g => perMinute(g) >= 5000, progress: prog(perMinute, 5000) },
-  { text: 'Grow a town to 2,500 people', reward: 40_000, done: g => maxPop(g) >= 2500, progress: prog(maxPop, 2500) },
-  { text: 'Unlock electric engines', reward: 50_000, done: g => g.tier >= 2 },
-  { text: 'Buy the Timberland region', reward: 80_000, done: g => g.regions[2] },
-  { text: 'Deliver 1,000 goods from a factory', reward: 120_000, done: g => g.stats.delivered.goods >= 1000, progress: prog(del('goods'), 1000) },
-  { text: 'Earn $20,000 a minute', reward: 150_000, done: g => perMinute(g) >= 20_000, progress: prog(perMinute, 20_000) },
-  { text: 'Run 16 trains', reward: 200_000, done: g => g.trains.length >= 16, progress: prog(g => g.trains.length, 16) },
-  { text: 'Grow a town to 6,000 people', reward: 300_000, done: g => maxPop(g) >= 6000, progress: prog(maxPop, 6000) },
-  { text: 'Buy the Capital Coast region', reward: 800_000, done: g => g.regions[3] },
-  { text: 'Unlock Express engines', reward: 1_000_000, done: g => g.tier >= 3 },
-  { text: 'Earn $100,000 a minute', reward: 2_000_000, done: g => perMinute(g) >= 100_000, progress: prog(perMinute, 100_000) },
-  { text: 'Grow the Capital to 20,000 people', reward: 3_000_000, done: g => maxPop(g) >= 20_000, progress: prog(maxPop, 20_000) },
-  { text: 'Earn $100 million in total', reward: 0, done: g => g.stats.earned >= 100e6, progress: prog(g => g.stats.earned, 100e6) },
+  { id: 'line', text: 'Join two towns with a line: tap 🛤 Build, then two towns', reward: 1500, done: g => g.lines.length >= 1 },
+  { id: 'train', text: 'Buy a train for your line', reward: 1500, done: g => g.trains.length >= 1 },
+  { id: 'earn3k', text: 'Earn your first $3,000', reward: 2000, done: g => g.stats.earned >= 3000, progress: prog(g => g.stats.earned, 3000) },
+  { id: 'grain', text: 'Carry grain from a farm to the mill', reward: 3000, done: g => g.stats.delivered.grain >= 100, progress: prog(del('grain'), 100) },
+  { id: 'food', text: 'Bring food from the mill to a town', reward: 4000, done: g => g.stats.delivered.food >= 80, progress: prog(del('food'), 80) },
+  { id: 'lines3', text: 'Run 3 lines', reward: 5000, done: g => g.lines.length >= 3, progress: prog(g => g.lines.length, 3) },
+  { id: 'rate1k', text: 'Earn $1,000 a minute', reward: 6000, done: g => perMinute(g) >= 1000, progress: prog(perMinute, 1000) },
+  { id: 'diesel', text: 'Unlock diesel engines in the Shop', reward: 5000, done: g => g.tier >= 1 },
+  { id: 'pop1k', text: 'Grow a town to 1,000 people', reward: 8000, done: g => maxPop(g) >= 1000, progress: prog(maxPop, 1000) },
+  { id: 'trains5', text: 'Run 5 trains', reward: 8000, done: g => g.trains.length >= 5, progress: prog(g => g.trains.length, 5) },
+  { id: 'loop', text: 'Add a passing loop so a line can run 2 trains', reward: 8000, done: g => g.lines.some(l => l.loops > 0) },
+  { id: 'rate2500', text: 'Earn $2,500 a minute', reward: 10_000, done: g => perMinute(g) >= 2500, progress: prog(perMinute, 2500) },
+  { id: 'wagons', text: 'Give a train 5 wagons', reward: 12_000, done: g => g.trains.some(t => t.wagons >= 5) },
+  { id: 'iron', text: 'Buy the Iron Hills region', reward: 15_000, done: g => g.regions[1] },
+  { id: 'ore1k', text: 'Deliver 1,000 ore to a steelworks', reward: 20_000, done: g => g.stats.delivered.ore >= 1000, progress: prog(del('ore'), 1000) },
+  { id: 'trains8', text: 'Run 8 trains', reward: 20_000, done: g => g.trains.length >= 8, progress: prog(g => g.trains.length, 8) },
+  { id: 'rate5k', text: 'Earn $5,000 a minute', reward: 30_000, done: g => perMinute(g) >= 5000, progress: prog(perMinute, 5000) },
+  { id: 'pop2500', text: 'Grow a town to 2,500 people', reward: 40_000, done: g => maxPop(g) >= 2500, progress: prog(maxPop, 2500) },
+  { id: 'electric', text: 'Unlock electric engines', reward: 50_000, done: g => g.tier >= 2 },
+  { id: 'timber', text: 'Buy the Timberland region', reward: 80_000, done: g => g.regions[2] },
+  { id: 'goods1k', text: 'Deliver 1,000 goods from a factory', reward: 120_000, done: g => g.stats.delivered.goods >= 1000, progress: prog(del('goods'), 1000) },
+  { id: 'rate20k', text: 'Earn $20,000 a minute', reward: 150_000, done: g => perMinute(g) >= 20_000, progress: prog(perMinute, 20_000) },
+  { id: 'trains16', text: 'Run 16 trains', reward: 200_000, done: g => g.trains.length >= 16, progress: prog(g => g.trains.length, 16) },
+  { id: 'steel', text: 'Bring 2,000 steel to a factory', reward: 150_000, done: g => g.stats.delivered.steel >= 2000, progress: prog(del('steel'), 2000) },
+  { id: 'bank1m', text: 'Have $1 million in the bank', reward: 100_000, done: g => g.money >= 1e6, progress: prog(g => g.money, 1e6) },
+  { id: 'pop6k', text: 'Grow a town to 10,000 people', reward: 300_000, done: g => maxPop(g) >= 10_000, progress: prog(maxPop, 10_000) },
+  { id: 'rate50k', text: 'Earn $50,000 a minute', reward: 300_000, done: g => perMinute(g) >= 50_000, progress: prog(perMinute, 50_000) },
+  { id: 'trains30', text: 'Run 30 trains', reward: 400_000, done: g => g.trains.length >= 30, progress: prog(g => g.trains.length, 30) },
+  { id: 'contracts4', text: 'Raise Better contracts to level 4 in the Shop', reward: 500_000, done: g => lvl(g, 'contracts') >= 4 },
+  { id: 'bank3m', text: 'Have $3 million in the bank', reward: 0, done: g => g.money >= 3e6, progress: prog(g => g.money, 3e6) },
+  { id: 'rate100k', text: 'Earn $100,000 a minute', reward: 2_000_000, done: g => perMinute(g) >= 100_000, progress: prog(perMinute, 100_000) },
+  { id: 'coast', text: 'Buy the Capital Coast region', reward: 800_000, done: g => g.regions[3] },
+  { id: 'express', text: 'Unlock Express engines', reward: 1_000_000, done: g => g.tier >= 3 },
+  { id: 'pop50k', text: 'Grow a town to 50,000 people', reward: 3_000_000, done: g => maxPop(g) >= 50_000, progress: prog(maxPop, 50_000) },
+  { id: 'trains60', text: 'Run 60 trains', reward: 5_000_000, done: g => g.trains.length >= 60, progress: prog(g => g.trains.length, 60) },
+  { id: 'rate1m', text: 'Earn $1 million a minute', reward: 10_000_000, done: g => perMinute(g) >= 1e6, progress: prog(perMinute, 1e6) },
+  { id: 'total500m', text: 'Earn $500 million in total: a true rail tycoon', reward: 0, done: g => g.stats.earned >= 500e6, progress: prog(g => g.stats.earned, 500e6) },
 ];
 
 export interface Achievement { id: string; name: string; desc: string; done: (g: Game) => boolean }
@@ -513,11 +525,14 @@ export const ACHIEVEMENTS: Achievement[] = [
 /** Check goals and achievements; returns what was just completed (rewards are paid). */
 export function checkProgress(g: Game): { goals: Goal[]; ach: Achievement[] } {
   const goals: Goal[] = [];
-  while (g.goal < GOALS.length && GOALS[g.goal].done(g)) {
+  for (;;) {
+    g.goal = GOALS.findIndex(q => !g.goalsDone.includes(q.id));
+    if (g.goal < 0) { g.goal = GOALS.length; break; }
     const q = GOALS[g.goal];
+    if (!q.done(g)) break;
     g.money += q.reward;
+    g.goalsDone.push(q.id);
     goals.push(q);
-    g.goal++;
   }
   const ach: Achievement[] = [];
   for (const a of ACHIEVEMENTS) if (!g.ach.includes(a.id) && a.done(g)) { g.ach.push(a.id); ach.push(a); }
@@ -527,6 +542,7 @@ export function checkProgress(g: Game): { goals: Goal[]; ach: Achievement[] } {
 // ---------- save ----------
 export const SAVE_KEY = 'rail-tycoon.save';
 export function serialize(g: Game, now = Date.now()) { g.savedAt = now; return JSON.stringify(g); }
+const V1_GOALS = ['line', 'train', 'earn3k', 'grain', 'food', 'lines3', 'rate1k', 'diesel', 'pop1k', 'loop', 'iron', 'ore1k', 'trains8', 'rate5k', 'pop2500', 'electric', 'timber', 'goods1k', 'rate20k', 'trains16', 'pop6k', 'coast', 'express', 'rate100k', 'capital', 'total100m'];
 export function deserialize(s: string): Game | null {
   try {
     const g = JSON.parse(s) as Game;
@@ -535,6 +551,10 @@ export function deserialize(s: string): Game | null {
     g.up ??= {}; g.ach ??= []; g.stats.delivered ??= { pax: 0, grain: 0, ore: 0, wood: 0, food: 0, steel: 0, goods: 0 };
     for (const c of CARGOES) g.stats.delivered[c] ??= 0;
     g.stats.bestRate ??= 0; g.stats.longest ??= 0; g.stats.bridges ??= 0;
+    // v1 saves kept only how many goals were done, in the first goal order
+    g.goalsDone ??= V1_GOALS.slice(0, g.goal);
+    g.goal = GOALS.findIndex(q => !g.goalsDone.includes(q.id));
+    if (g.goal < 0) g.goal = GOALS.length;
     return g;
   } catch { return null; }
 }

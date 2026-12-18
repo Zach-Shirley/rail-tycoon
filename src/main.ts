@@ -182,7 +182,8 @@ function shopSheet() {
 }
 function goalsSheet() {
   const got = g.ach.length;
-  return `<h2>Goals</h2><ol class="goals-list">${GOALS.map((q, i) => `<li class="${i < g.goal ? 'done' : i === g.goal ? 'now' : ''}">${i < g.goal ? '✓ ' : ''}${q.text}${q.reward && i >= g.goal ? ` <small>(+${money(q.reward)})</small>` : ''}</li>`).slice(0, g.goal + 3).join('')}</ol>
+  const done = (i: number) => g.goalsDone.includes(GOALS[i].id);
+  return `<h2>Goals · ${g.goalsDone.filter(id => GOALS.some(q => q.id === id)).length}/${GOALS.length}</h2><ol class="goals-list">${GOALS.map((q, i) => `<li class="${done(i) ? 'done' : i === g.goal ? 'now' : ''}">${done(i) ? '✓ ' : ''}${q.text}${q.reward && !done(i) ? ` <small>(+${money(q.reward)})</small>` : ''}</li>`).slice(0, g.goal + 3).join('')}</ol>
     ${g.goal + 3 < GOALS.length ? `<p>${GOALS.length - g.goal - 3} more goals after these.</p>` : ''}
     <h3>Achievements · ${got}/${ACHIEVEMENTS.length}</h3><div class="ach">${ACHIEVEMENTS.map(a => `<div class="${g.ach.includes(a.id) ? 'got' : ''}"><b>${g.ach.includes(a.id) ? '🏅 ' : ''}${a.name}</b>${a.desc}</div>`).join('')}</div>
     <h3>Your railway</h3><div class="chips"><span class="chip">${count(g.stats.trips)} trips</span><span class="chip">Earned ${money(g.stats.earned)}</span><span class="chip">Best ${money(g.stats.bestRate)}/min</span><span class="chip">Played ${duration(g.time)}</span></div>

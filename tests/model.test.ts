@@ -71,6 +71,15 @@ describe('offline, saves, goals', () => {
     expect(back.ach).toEqual([]); expect(back.up).toEqual({}); expect(back.stats.bestRate).toBe(0);
     expect(deserialize('not json')).toBeNull();
   });
+  it('a v1 save (goal count only) keeps the goals it had done', () => {
+    const g = newGame(5);
+    const s = JSON.parse(serialize(g));
+    delete s.goalsDone; s.goal = 11; // v1: goals 1-11 done, up to "Buy the Iron Hills region"
+    const back = deserialize(JSON.stringify(s))!;
+    expect(back.goalsDone).toContain('iron');
+    expect(back.goalsDone).toContain('loop');
+    expect(GOALS[back.goal].id).toBe('trains5'); // the first goal added after v1
+  });
   it('has at least 15 achievements and pays goal rewards in order', () => {
     expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(15);
     const g = newGame(2);
