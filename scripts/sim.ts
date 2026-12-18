@@ -38,8 +38,8 @@ export function botPlay(seed: number, hours: number, log = false) {
       const ts = lineTrains(g, l);
       const sa = g.stations.find(s => s.id === l.a)!, sb = g.stations.find(s => s.id === l.b)!;
       const waiting = Math.max(...Object.values(sa.stock).map(Number), ...Object.values(sb.stock).map(Number), 0);
-      if (!ts.length || (waiting > 200 && ts.length < capacity(l))) { if (buyTrain(g, l)) say(`train on line ${l.id} (${lineLen(l)} tiles)`); }
-      else if (waiting > 250 && ts.length >= capacity(l) && l.loops < MAX_LOOPS && g.money > loopCost(lineLen(l), l.loops) * 1.5) { buyLoop(g, l); say(`loop on line ${l.id}`); }
+      if (!ts.length || (waiting > 200 && ts.length < capacity(l, g))) { if (buyTrain(g, l)) say(`train on line ${l.id} (${lineLen(l)} tiles)`); }
+      else if (waiting > 250 && ts.length >= capacity(l, g) && l.loops < MAX_LOOPS && g.money > loopCost(lineLen(l), l.loops) * 1.5) { buyLoop(g, l); say(`loop on line ${l.id}`); }
       for (const t of ts) if (waiting > 150 && g.money > 20_000) addWagon(g, t);
     }
     // 2. upgrades, engines, regions, when comfortably affordable

@@ -8,8 +8,9 @@ Tap **🛤 Build**, then two places: track follows the cheapest route (bridges c
 - grain from farms to a mill, which makes food for towns
 - ore from mines to a steelworks, which makes steel for factories
 - wood from lumber camps to factories, which make goods for towns
+- oil from wells to a refinery, which makes fuel for towns, and stone from quarries to towns (in Frontier Lakes)
 
-Deliveries pay by distance. Towns grow when trains bring them passengers, food and goods, and busy farms, mines and camps produce more. Spend the money in the **🛒 Shop** on faster engines (Steam, Diesel, Electric, Express), new regions of the map, and upgrades. Add **passing loops** so more trains can share a line. A list of goals leads the way, and there are 20 achievements.
+Deliveries pay by distance. Towns grow when trains bring them passengers, food and goods, and busy farms, mines and camps produce more. Spend the money in the **🛒 Shop** on faster engines (Steam, Diesel, Electric, Express), four more regions of the map, and upgrades. Add **passing loops** so more trains can share a line, and **block signals** so each loop holds more. A list of 44 goals leads the way, and there are 24 achievements.
 
 Trains keep earning while you are away, at half the recent rate, for up to 8 hours; the game shows what they made when you come back.
 

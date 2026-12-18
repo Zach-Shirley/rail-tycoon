@@ -130,7 +130,7 @@ export class View {
       c.fillStyle = '#3a3a46'; c.font = 'bold 11px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('S', px + TILE / 2, py + 22);
     }
     // locked regions
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < g.regions.length; k++) {
       if (g.regions[k]) continue;
       const y0 = k * BAND * TILE, hh = BAND * TILE;
       c.fillStyle = 'rgba(40,46,60,0.55)'; c.fillRect(0, y0, g.w * TILE, hh);
@@ -147,7 +147,7 @@ export class View {
       }
     }
     // region names on open bands
-    for (let k = 1; k < 4; k++) if (g.regions[k]) {
+    for (let k = 1; k < g.regions.length; k++) if (g.regions[k]) {
       c.fillStyle = 'rgba(40,70,40,0.35)'; c.font = 'italic 600 13px system-ui, sans-serif'; c.textAlign = 'left';
       c.fillText(REGIONS[k], 8, k * BAND * TILE + 16);
     }
@@ -191,6 +191,17 @@ export class View {
       } else if (p.kind === 'camp') {
         c.fillStyle = '#3f7d46'; for (const [x, y] of [[-8, -6], [6, -8]]) { c.beginPath(); c.moveTo(x - 6, y + 8); c.lineTo(x, y - 8); c.lineTo(x + 6, y + 8); c.fill(); }
         c.fillStyle = '#a9743f'; for (let k = 0; k < 3; k++) { c.beginPath(); c.arc(-6 + k * 6, 6, 3, 0, 7); c.fill(); }
+      } else if (p.kind === 'oilwell') {
+        // a pump jack: post, beam and horse head
+        c.fillStyle = '#4a4552'; c.fillRect(-12, 7, 24, 3);
+        c.strokeStyle = '#4a4552'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-6, 8); c.lineTo(0, -4); c.lineTo(6, 8); c.stroke();
+        c.fillStyle = '#e0533a'; c.save(); c.translate(0, -5); c.rotate(-0.18); c.fillRect(-12, -2, 22, 4); c.fillStyle = '#3f3d4a'; c.fillRect(8, -5, 5, 10); c.restore();
+      } else if (p.kind === 'refinery') {
+        c.fillStyle = '#c9ccd2'; c.beginPath(); c.ellipse(-6, 3, 7, 6, 0, 0, 7); c.fill(); c.beginPath(); c.ellipse(7, 4, 5, 5, 0, 0, 7); c.fill();
+        c.fillStyle = '#8c9099'; c.fillRect(10, -15, 3, 16); c.fillStyle = '#f08a24'; c.beginPath(); c.arc(11.5, -17, 2.5, 0, 7); c.fill();
+      } else if (p.kind === 'quarry') {
+        c.fillStyle = '#9e978a'; c.beginPath(); c.moveTo(-14, 9); c.lineTo(-8, -6); c.lineTo(4, -9); c.lineTo(14, 9); c.fill();
+        c.fillStyle = '#cfc8ba'; c.fillRect(-8, 2, 6, 5); c.fillRect(-1, 3, 6, 5); c.fillRect(-4, -3, 6, 5);
       } else if (p.kind === 'factory') {
         c.fillStyle = '#9c86c4'; c.fillRect(-13, -2, 26, 11);
         c.fillStyle = '#7d68a6'; for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(-13 + k * 9, -2); c.lineTo(-13 + k * 9, -9); c.lineTo(-4 + k * 9, -2); c.fill(); }

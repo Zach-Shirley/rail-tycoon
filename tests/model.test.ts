@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { newGame, planLine, buildLine, buyTrain, tick, offline, serialize, deserialize, checkProgress, money, unlockRegion, REGION_COST, GOALS, ACHIEVEMENTS, OFFLINE_CAP_H, lineLen, type Game } from '../src/model';
+import { capacity, newGame, planLine, buildLine, buyTrain, tick, offline, serialize, deserialize, checkProgress, money, unlockRegion, REGION_COST, GOALS, ACHIEVEMENTS, OFFLINE_CAP_H, lineLen, type Game } from '../src/model';
 import { botPlay } from '../scripts/sim';
 
 const towns = (g: Game) => g.places.filter(p => p.kind === 'town' && g.regions[Math.floor(p.y / 16)]);
@@ -8,7 +8,8 @@ describe('map', () => {
   it('is the same for the same seed, and every region has its places', () => {
     const a = newGame(7), b = newGame(7);
     expect(JSON.stringify(a.places)).toBe(JSON.stringify(b.places));
-    for (let r = 0; r < 4; r++) expect(a.places.filter(p => Math.floor(p.y / 16) === r).length).toBeGreaterThanOrEqual(6);
+    expect(a.h).toBe(80); expect(a.regions.length).toBe(5);
+    for (let r = 0; r < 5; r++) expect(a.places.filter(p => Math.floor(p.y / 16) === r).length).toBeGreaterThanOrEqual(6);
     expect(towns(a).length).toBe(3);
   });
 });
@@ -74,6 +75,33 @@ describe('lines and trains', () => {
   });
 });
 
+describe('frontier lakes and signals', () => {
+  it('a v1 save (64 rows, four regions) gains the fifth region and keeps its own map and ids', () => {
+    const g = newGame(9);
+    const s = JSON.parse(serialize(g));
+    // shape it like v1: drop the fifth band and its places
+    s.h = 64; s.terrain = s.terrain.slice(0, 26 * 64); s.regions = s.regions.slice(0, 4);
+    s.places = s.places.filter((p: { y: number }) => p.y < 64); s.nextId = 3;
+    const back = deserialize(JSON.stringify(s))!;
+    expect(back.h).toBe(80);
+    expect(back.regions).toEqual([true, false, false, false, false]);
+    expect(back.terrain.slice(0, 26 * 64)).toEqual(s.terrain);
+    const ids = back.places.map(p => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(back.places.some(p => p.kind === 'refinery' && p.y >= 64)).toBe(true);
+    expect(back.nextId).toBeGreaterThan(Math.max(...ids));
+  });
+  it('block signals let each passing loop hold one more train', () => {
+    const g = newGame(3);
+    const [a, b] = towns(g);
+    const l = buildLine(g, planLine(g, { place: a }, { place: b }))!;
+    l.loops = 2;
+    expect(capacity(l, g)).toBe(3);
+    g.up.signals = 2;
+    expect(capacity(l, g)).toBe(7);
+  });
+});
+
 describe('offline, saves, goals', () => {
   it('pays half the recent rate while away, for at most 8 hours', () => {
     const g = newGame(1);
@@ -119,9 +147,9 @@ describe('offline, saves, goals', () => {
 
 describe('the arc', () => {
   it('a greedy simulated player needs more than 3 hours to finish every goal', () => {
-    const { g, reached } = botPlay(1, 12);
+    const { g, reached } = botPlay(1, 16);
     expect(reached.length).toBe(GOALS.length);
     expect(reached[reached.length - 1].t).toBeGreaterThan(3 * 3600);
     expect(g.ach.length).toBeGreaterThanOrEqual(15);
-  }, 120000);
+  }, 240000);
 });

@@ -3,7 +3,7 @@ import {
   newGame, tick, checkProgress, planLine, buildLine, buyTrain, addWagon, upgradeTrain, upgradeCost, buyLoop, unlockTier, buyUpgrade, unlockRegion, nextRegion, sellTrain, offline,
   serialize, deserialize, SAVE_KEY, GOALS, ACHIEVEMENTS, UPGRADES, TIERS, REGIONS, REGION_COST, KIND, CARGO, MAX_LOOPS, OFFLINE_CAP_H,
   trainCost, wagonCost, loopCost, lineTrains, capacity, lineLen, catchment, accepts, output, servedBy, lvl, reach, regionOf, perMinute, money, count, duration, trainCap,
-  affordableTier, type Game, type Plan, type Endpoint, type Place, type Station, type Line, type Train, type Cargo,
+  affordableTier, REGION_BLURB, type Game, type Plan, type Endpoint, type Place, type Station, type Line, type Train, type Cargo,
 } from './model';
 import { View, TILE } from './render';
 import { sfx, unlock, isMuted, setMuted, pauseAudio } from './audio';
@@ -162,7 +162,7 @@ function trainSheet(t: Train) {
   };
 }
 function lineRow(l: Line) {
-  const ts = lineTrains(g, l), cap = capacity(l);
+  const ts = lineTrains(g, l), cap = capacity(l, g);
   const tier = affordableTier(g), tc = trainCost(tier);
   // each train is a chip: tap it to add wagons, upgrade or sell
   const chips = ts.map(t => `<button type="button" class="chip tchip" data-act="pick-train:${t.id}" style="border-left:4px solid ${TIERS[t.tier].color}">🚆 ${TIERS[t.tier].name} · ${t.wagons}w</button>`).join('');
@@ -179,7 +179,7 @@ function shopSheet() {
     return `<div class="row"><div class="grow"><b>${u.name} ${l ? `<small style="display:inline">· level ${l}/${u.max}</small>` : ''}</b><small>${u.desc}</small></div>${l < u.max ? btn(`up:${u.id}`, money(c), g.money >= c) : '<span class="chip">Maxed</span>'}</div>`; }).join('');
   return `<h2>Shop</h2>
     <h3>Engines</h3>${nt ? `<div class="row"><div class="grow"><b>Unlock ${nt.name}</b><small>${nt.speed} tiles/s (now ${TIERS[g.tier].speed}), up to ${nt.maxWagons} wagons. New trains use it; old ones can upgrade.</small></div>${btn('tier', money(nt.unlock), g.money >= nt.unlock)}</div>` : `<p>You have every engine, up to ${TIERS[g.tier].name}.</p>`}
-    <h3>Land</h3>${nr !== null ? `<div class="row"><div class="grow"><b>Buy ${REGIONS[nr]}</b><small>${['', 'Mines and a steelworks, and more towns', 'Forests, a factory and more farmland', 'The big Capital and its industry'][nr]}.</small></div>${btn('region', money(REGION_COST[nr]), g.money >= REGION_COST[nr])}</div>` : '<p>You own the whole map.</p>'}
+    <h3>Land</h3>${nr !== null ? `<div class="row"><div class="grow"><b>Buy ${REGIONS[nr]}</b><small>${REGION_BLURB[nr]}.</small></div>${btn('region', money(REGION_COST[nr]), g.money >= REGION_COST[nr])}</div>` : '<p>You own the whole map.</p>'}
     <h3>Upgrades</h3>${ups}`;
 }
 function goalsSheet() {

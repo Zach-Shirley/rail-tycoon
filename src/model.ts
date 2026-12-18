@@ -6,8 +6,8 @@
 // other end accepts. Deliveries pay by distance, feed industries that turn cargo into new cargo, and grow towns.
 
 // ---------- cargo and places ----------
-export type Cargo = 'pax' | 'grain' | 'ore' | 'wood' | 'food' | 'steel' | 'goods';
-export const CARGOES: Cargo[] = ['pax', 'grain', 'ore', 'wood', 'food', 'steel', 'goods'];
+export type Cargo = 'pax' | 'grain' | 'ore' | 'wood' | 'food' | 'steel' | 'goods' | 'oil' | 'fuel' | 'stone';
+export const CARGOES: Cargo[] = ['pax', 'grain', 'ore', 'wood', 'food', 'steel', 'goods', 'oil', 'fuel', 'stone'];
 /** rate: dollars per unit per tile of track travelled. */
 export const CARGO: Record<Cargo, { name: string; rate: number; color: string }> = {
   pax: { name: 'Passengers', rate: 1.0, color: '#f2c14e' },
@@ -17,22 +17,29 @@ export const CARGO: Record<Cargo, { name: string; rate: number; color: string }>
   food: { name: 'Food', rate: 1.4, color: '#e86f5a' },
   steel: { name: 'Steel', rate: 1.6, color: '#7fa7c9' },
   goods: { name: 'Goods', rate: 2.0, color: '#b77fd6' },
+  oil: { name: 'Oil', rate: 1.1, color: '#3f3d4a' },
+  fuel: { name: 'Fuel', rate: 2.6, color: '#f08a24' },
+  stone: { name: 'Stone', rate: 1.0, color: '#b9b3a6' },
 };
 
-export type Kind = 'town' | 'farm' | 'mill' | 'mine' | 'steelworks' | 'camp' | 'factory';
+export type Kind = 'town' | 'farm' | 'mill' | 'mine' | 'steelworks' | 'camp' | 'factory' | 'oilwell' | 'refinery' | 'quarry';
 /** makes: cargo produced (per minute at level 1); takes: cargo accepted; turns: what an accepted cargo becomes. */
 export const KIND: Record<Kind, { name: string; makes?: Cargo; perMin?: number; takes: Cargo[]; turns?: Partial<Record<Cargo, Cargo>> }> = {
-  town: { name: 'Town', makes: 'pax', takes: ['pax', 'food', 'goods'] },
+  town: { name: 'Town', makes: 'pax', takes: ['pax', 'food', 'goods', 'fuel', 'stone'] },
   farm: { name: 'Farm', makes: 'grain', perMin: 40, takes: [] },
   mill: { name: 'Mill', takes: ['grain'], turns: { grain: 'food' } },
   mine: { name: 'Mine', makes: 'ore', perMin: 40, takes: [] },
   steelworks: { name: 'Steelworks', takes: ['ore'], turns: { ore: 'steel' } },
   camp: { name: 'Lumber Camp', makes: 'wood', perMin: 40, takes: [] },
   factory: { name: 'Factory', takes: ['steel', 'wood'], turns: { steel: 'goods', wood: 'goods' } },
+  oilwell: { name: 'Oil Well', makes: 'oil', perMin: 40, takes: [] },
+  refinery: { name: 'Refinery', takes: ['oil'], turns: { oil: 'fuel' } },
+  quarry: { name: 'Quarry', makes: 'stone', perMin: 50, takes: [] },
 };
 
-export const REGIONS = ['Greenvale', 'Iron Hills', 'Timberland', 'Capital Coast'];
-export const REGION_COST = [0, 60_000, 400_000, 6_000_000];
+export const REGIONS = ['Greenvale', 'Iron Hills', 'Timberland', 'Capital Coast', 'Frontier Lakes'];
+export const REGION_COST = [0, 60_000, 400_000, 6_000_000, 40_000_000];
+export const REGION_BLURB = ['', 'Mines and a steelworks, and more towns', 'Forests, a factory and more farmland', 'The big Capital and its industry', 'Lakes, oil wells, a refinery and stone quarries. Towns there take fuel and stone'];
 
 // ---------- terrain ----------
 export const enum T { Grass = 0, Forest = 1, Hill = 2, Water = 3, Rock = 4 }
@@ -57,6 +64,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'contracts', name: 'Better contracts', desc: '+15% pay for every delivery', max: 6, cost: l => 20_000 * Math.pow(5, l) },
   { id: 'platforms', name: 'Longer platforms', desc: 'Stations reach one tile further and hold more cargo', max: 2, cost: l => [40_000, 900_000][l] },
   { id: 'crews', name: 'Quick crews', desc: 'Trains load and unload faster', max: 3, cost: l => [15_000, 250_000, 3_000_000][l] },
+  { id: 'signals', name: 'Block signals', desc: 'Each passing loop fits one more train', max: 2, cost: l => [500_000, 8_000_000][l] },
   { id: 'industry', name: 'Industry partners', desc: 'Farms, mines and camps you serve produce 25% more', max: 4, cost: l => 50_000 * Math.pow(6, l) },
 ];
 
@@ -89,8 +97,9 @@ export interface Game {
   savedAt: number;
 }
 
-export const W = 26, H = 64, BAND = 16;
-export const regionOf = (y: number) => Math.min(3, Math.floor(y / BAND));
+// H0: the first four regions (v1 maps); a fifth region is added below them, also onto older saves
+export const W = 26, H0 = 64, H = 80, BAND = 16, NREG = 5;
+export const regionOf = (y: number) => Math.min(NREG - 1, Math.floor(y / BAND));
 
 // ---------- random ----------
 export function rng(seed: number) {
@@ -106,18 +115,19 @@ const REGION_PLAN: Kind[][] = [
   ['town', 'town', 'mine', 'mine', 'steelworks', 'farm'],
   ['town', 'town', 'camp', 'camp', 'factory', 'mine', 'farm', 'mill'],
   ['town', 'town', 'town', 'camp', 'factory', 'steelworks', 'mine', 'farm'],
+  ['town', 'town', 'town', 'oilwell', 'oilwell', 'refinery', 'quarry', 'quarry'],
 ];
-const TOWN_POP = [[520, 380, 300], [420, 330], [460, 360], [2400, 900, 640]];
+const TOWN_POP = [[520, 380, 300], [420, 330], [460, 360], [2400, 900, 640], [1500, 1000, 700]];
 
 export function newGame(seed = Math.floor(Math.random() * 1e9)): Game {
   const r = rng(seed);
-  const terrain: number[] = new Array(W * H).fill(T.Grass);
+  const terrain: number[] = new Array(W * H0).fill(T.Grass);
   // soft noise: forests and hills in blobs
   const blob = (kind: number, n: number, size: number) => {
     for (let i = 0; i < n; i++) {
-      const cx = r() * W, cy = r() * H, rad = 1 + r() * size;
+      const cx = r() * W, cy = r() * H0, rad = 1 + r() * size;
       for (let y = Math.floor(cy - rad); y <= cy + rad; y++) for (let x = Math.floor(cx - rad); x <= cx + rad; x++) {
-        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        if (x < 0 || y < 0 || x >= W || y >= H0) continue;
         if (Math.hypot(x - cx, y - cy) <= rad * (0.7 + r() * 0.4)) terrain[y * W + x] = kind;
       }
     }
@@ -127,7 +137,7 @@ export function newGame(seed = Math.floor(Math.random() * 1e9)): Game {
   blob(T.Rock, 7, 1.1);
   // a river that winds down the map
   let rx = 4 + r() * (W - 8);
-  for (let y = 0; y < H; y++) {
+  for (let y = 0; y < H0; y++) {
     rx += (r() - 0.5) * 1.6;
     rx = Math.max(2, Math.min(W - 3, rx));
     terrain[y * W + Math.round(rx)] = T.Water;
@@ -135,7 +145,7 @@ export function newGame(seed = Math.floor(Math.random() * 1e9)): Game {
   }
   const places: Place[] = [];
   let id = 1, ti = Math.floor(r() * TOWN_NAMES.length);
-  for (let band = 0; band < 4; band++) {
+  for (let band = 0; band < 4; band++) { // the fifth band is added by extendMap
     let townK = 0;
     for (const kind of REGION_PLAN[band]) {
       for (let tries = 0; tries < 400; tries++) {
@@ -161,13 +171,72 @@ export function newGame(seed = Math.floor(Math.random() * 1e9)): Game {
     const pick = [...near.map(t => t.name), ...spare].map(n => `${n.split(' ')[0]} ${KIND[p.kind].name}`).find(n => !used.has(n)) ?? `${KIND[p.kind].name} ${p.id}`;
     p.name = pick; used.add(pick);
   }
-  return {
-    v: 1, seed, w: W, h: H, terrain, places, stations: [], lines: [], trains: [],
+  const g: Game = {
+    v: 1, seed, w: W, h: H0, terrain, places, stations: [], lines: [], trains: [],
     money: 20_000, time: 0, regions: [true, false, false, false], tier: 0, up: {},
-    stats: { earned: 0, spent: 0, delivered: { pax: 0, grain: 0, ore: 0, wood: 0, food: 0, steel: 0, goods: 0 }, trips: 0, bridges: 0, bestRate: 0, longest: 0 },
-    goal: 0, goalsDone: [], ach: [], rate: 0, nextId: 1, savedAt: Date.now(),
+    stats: { earned: 0, spent: 0, delivered: { pax: 0, grain: 0, ore: 0, wood: 0, food: 0, steel: 0, goods: 0, oil: 0, fuel: 0, stone: 0 }, trips: 0, bridges: 0, bestRate: 0, longest: 0 },
+    goal: 0, goalsDone: [], ach: [], rate: 0, nextId: places.length + 1, savedAt: Date.now(),
   };
+  extendMap(g);
+  return g;
 }
+
+/** Add the Frontier Lakes band under a four-region map (new games and v1 saves alike); deterministic per seed. */
+export function extendMap(g: Game) {
+  if (g.h >= H) return;
+  const r = rng((g.seed ^ 0x5a17) + 7);
+  g.nextId = Math.max(g.nextId, ...g.places.map(p => p.id + 1)); // v1 place ids started at 1 alongside nextId
+  const y0 = g.h, rows = H - g.h;
+  const t: number[] = new Array(W * rows).fill(T.Grass);
+  const blob = (kind: number, n: number, size: number) => {
+    for (let i = 0; i < n; i++) {
+      const cx = r() * W, cy = r() * rows, rad = 1 + r() * size;
+      for (let y = Math.floor(cy - rad); y <= cy + rad; y++) for (let x = Math.floor(cx - rad); x <= cx + rad; x++) {
+        if (x < 0 || y < 0 || x >= W || y >= rows) continue;
+        if (Math.hypot(x - cx, y - cy) <= rad * (0.7 + r() * 0.4)) t[y * W + x] = kind;
+      }
+    }
+  };
+  blob(T.Forest, 6, 2.4);
+  blob(T.Hill, 4, 1.8);
+  blob(T.Water, 3, 2.2); // the lakes
+  blob(T.Rock, 2, 1);
+  // the river carries on from where it left the map above
+  let rx = W / 2;
+  for (let x = 0; x < W; x++) if (g.terrain[(y0 - 1) * W + x] === T.Water) { rx = x; break; }
+  for (let y = 0; y < rows; y++) {
+    rx += (r() - 0.5) * 1.6; rx = Math.max(2, Math.min(W - 3, rx));
+    t[y * W + Math.round(rx)] = T.Water;
+  }
+  const usedNames = new Set(g.places.map(p => p.name));
+  const freshTown = () => TOWN_NAMES.find(n => !usedNames.has(n)) ?? `New ${TOWN_NAMES[g.places.length % TOWN_NAMES.length]}`;
+  const added: Place[] = [];
+  let townK = 0;
+  for (const kind of REGION_PLAN[4]) {
+    for (let tries = 0; tries < 400; tries++) {
+      const x = 2 + Math.floor(r() * (W - 4)), y = 2 + Math.floor(r() * (rows - 4));
+      if (t[y * W + x] === T.Water || t[y * W + x] === T.Rock) continue;
+      if (added.some(p => Math.abs(p.x - x) + Math.abs(p.y - y - y0) < (tries < 300 ? 7 : 5))) continue;
+      const name = kind === 'town' ? freshTown() : '';
+      usedNames.add(name);
+      added.push({ id: g.nextId++, kind, x, y: y + y0, name, pop: kind === 'town' ? TOWN_POP[4][townK++] ?? 600 : 0, level: 1, shipped: 0 });
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const k = (y + dy) * W + x + dx; if (k >= 0 && k < t.length && (t[k] === T.Rock || t[k] === T.Hill || t[k] === T.Water)) t[k] = T.Grass; }
+      break;
+    }
+  }
+  const towns = added.filter(p => p.kind === 'town');
+  for (const p of added) {
+    if (p.kind === 'town') continue;
+    const near = [...towns].sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+    p.name = near.map(n => `${n.name.split(' ')[0]} ${KIND[p.kind].name}`).find(n => !usedNames.has(n)) ?? `${KIND[p.kind].name} ${p.id}`;
+    usedNames.add(p.name);
+  }
+  g.terrain = g.terrain.concat(t);
+  g.places.push(...added);
+  g.h = H;
+  while (g.regions.length < NREG) g.regions.push(false);
+}
+
 
 // ---------- queries ----------
 export const lvl = (g: Game, id: string) => g.up[id] ?? 0;
@@ -179,7 +248,8 @@ export const open = (g: Game, x: number, y: number) => x >= 0 && y >= 0 && x < g
 export const placeAt = (g: Game, x: number, y: number) => g.places.find(p => p.x === x && p.y === y);
 export const stationAt = (g: Game, x: number, y: number) => g.stations.find(s => s.x === x && s.y === y);
 export const lineTrains = (g: Game, l: Line) => g.trains.filter(t => t.line === l.id);
-export const capacity = (l: Line) => 1 + l.loops;
+/** Trains a line can hold: one, plus one per passing loop, plus one more per loop for each level of block signals. */
+export const capacity = (l: Line, g?: Game) => 1 + l.loops * (1 + (g ? lvl(g, 'signals') : 0));
 export const lineLen = (l: Line) => l.path.length - 1;
 
 export function catchment(g: Game, s: Station): Place[] {
@@ -318,7 +388,7 @@ function spend(g: Game, n: number) { g.money -= n; g.stats.spent += n; }
 export function affordableTier(g: Game) { for (let t = g.tier; t > 0; t--) if (g.money >= trainCost(t)) return t; return 0; }
 export function buyTrain(g: Game, l: Line, tier = g.tier, wagons = 2): Train | null {
   const cost = trainCost(tier, wagons);
-  if (g.money < cost || lineTrains(g, l).length >= capacity(l) || tier > g.tier) return null;
+  if (g.money < cost || lineTrains(g, l).length >= capacity(l, g) || tier > g.tier) return null;
   spend(g, cost);
   const n = lineTrains(g, l).length;
   // a second train on a line starts from the other end, so they meet at the passing loop
@@ -423,7 +493,7 @@ function unload(g: Game, t: Train, here: Station, from: Station, len: number, ev
     const takers = places.filter(q => KIND[q.kind].takes.includes(c));
     for (const q of takers) {
       const share = n / takers.length;
-      if (q.kind === 'town') q.pop += share * (c === 'pax' ? 0.06 : 0.35);
+      if (q.kind === 'town') q.pop += share * (c === 'pax' ? 0.06 : c === 'stone' ? 0.5 : 0.35);
       const out = KIND[q.kind].turns?.[c];
       if (out) here.stock[out] = Math.min(stockCap(g), (here.stock[out] ?? 0) + share);
     }
@@ -509,7 +579,14 @@ export const GOALS: Goal[] = [
   { id: 'pop50k', text: 'Grow a town to 50,000 people', reward: 3_000_000, done: g => maxPop(g) >= 50_000, progress: prog(maxPop, 50_000) },
   { id: 'trains60', text: 'Run 60 trains', reward: 5_000_000, done: g => g.trains.length >= 60, progress: prog(g => g.trains.length, 60) },
   { id: 'rate1m', text: 'Earn $1 million a minute', reward: 10_000_000, done: g => perMinute(g) >= 1e6, progress: prog(perMinute, 1e6) },
-  { id: 'total500m', text: 'Earn $500 million in total: a true rail tycoon', reward: 0, done: g => g.stats.earned >= 500e6, progress: prog(g => g.stats.earned, 500e6) },
+  { id: 'frontier', text: 'Buy the Frontier Lakes region', reward: 10_000_000, done: g => g.regions[4] },
+  { id: 'fuel2k', text: 'Bring 2,000 fuel from a refinery to towns', reward: 15_000_000, done: g => g.stats.delivered.fuel >= 2000, progress: prog(del('fuel'), 2000) },
+  { id: 'stone3k', text: 'Deliver 3,000 stone to towns', reward: 15_000_000, done: g => g.stats.delivered.stone >= 3000, progress: prog(del('stone'), 3000) },
+  { id: 'signals', text: 'Buy block signals in the Shop', reward: 10_000_000, done: g => lvl(g, 'signals') >= 1 },
+  { id: 'total500m', text: 'Earn $500 million in total', reward: 20_000_000, done: g => g.stats.earned >= 500e6, progress: prog(g => g.stats.earned, 500e6) },
+  { id: 'trains100', text: 'Run 100 trains', reward: 30_000_000, done: g => g.trains.length >= 100, progress: prog(g => g.trains.length, 100) },
+  { id: 'rate5m', text: 'Earn $5 million a minute', reward: 50_000_000, done: g => perMinute(g) >= 5e6, progress: prog(perMinute, 5e6) },
+  { id: 'total2b', text: 'Earn $2 billion in total: a true rail tycoon', reward: 0, done: g => g.stats.earned >= 2e9, progress: prog(g => g.stats.earned, 2e9) },
 ];
 
 export interface Achievement { id: string; name: string; desc: string; done: (g: Game) => boolean }
@@ -535,6 +612,10 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'trips-1k', name: 'Clockwork', desc: 'Complete 1,000 trips', done: g => g.stats.trips >= 1000 },
   { id: 'city-10k', name: 'Metropolis', desc: 'Grow a town to 10,000 people', done: g => maxPop(g) >= 10_000 },
   { id: 'contracts', name: 'Silver Tongue', desc: 'Max out Better contracts', done: g => lvl(g, 'contracts') >= 6 },
+  { id: 'fuel-1k', name: 'Oil Baron', desc: 'Deliver 1,000 fuel', done: g => g.stats.delivered.fuel >= 1000 },
+  { id: 'stone-5k', name: 'Rock Solid', desc: 'Deliver 5,000 stone', done: g => g.stats.delivered.stone >= 5000 },
+  { id: 'signals', name: 'Green Light', desc: 'Buy both levels of block signals', done: g => lvl(g, 'signals') >= 2 },
+  { id: 'trains-100', name: 'Grand Central', desc: 'Run 100 trains', done: t5(100) },
 ];
 
 /** Check goals and achievements; returns what was just completed (rewards are paid). */
@@ -563,13 +644,14 @@ export function deserialize(s: string): Game | null {
     const g = JSON.parse(s) as Game;
     if (!g || g.v !== 1 || !Array.isArray(g.terrain)) return null;
     // fields added after v1 get defaults here
-    g.up ??= {}; g.ach ??= []; g.stats.delivered ??= { pax: 0, grain: 0, ore: 0, wood: 0, food: 0, steel: 0, goods: 0 };
+    g.up ??= {}; g.ach ??= []; g.stats.delivered ??= {} as Game['stats']['delivered'];
     for (const c of CARGOES) g.stats.delivered[c] ??= 0;
     g.stats.bestRate ??= 0; g.stats.longest ??= 0; g.stats.bridges ??= 0;
     // v1 saves kept only how many goals were done, in the first goal order
     g.goalsDone ??= V1_GOALS.slice(0, g.goal);
     g.goal = GOALS.findIndex(q => !g.goalsDone.includes(q.id));
     if (g.goal < 0) g.goal = GOALS.length;
+    extendMap(g); // v1 maps gain the Frontier Lakes band
     return g;
   } catch { return null; }
 }
