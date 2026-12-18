@@ -1,5 +1,5 @@
 import './style.css';
-import { callsAt, busyBonus, BUSY_STEP, BUSY_MAX,
+import { lineEstimate, callsAt, busyBonus, BUSY_STEP, BUSY_MAX,
   newGame, tick, checkProgress, planLine, buildLine, buyTrain, addWagon, upgradeTrain, upgradeCost, buyLoop, unlockTier, buyUpgrade, unlockRegion, nextRegion, sellTrain, offline,
   serialize, deserialize, SAVE_KEY, GOALS, ACHIEVEMENTS, UPGRADES, TIERS, REGIONS, REGION_COST, KIND, CARGO, MAX_LOOPS, OFFLINE_CAP_H,
   trainCost, wagonCost, loopCost, lineTrains, capacity, lineLen, catchment, accepts, output, servedBy, lvl, reach, regionOf, perMinute, money, count, duration, trainCap,
@@ -180,7 +180,10 @@ function lineRow(l: Line) {
   const chips = [...groups.values()].map(list => { const t = list[0]; return `<button type="button" class="chip tchip" data-act="pick-train:${list.map(q => q.id).join('.')}" style="border-left:4px solid ${TIERS[t.tier].color}">🚆 ${TIERS[t.tier].name} ${t.wagons}w${list.length > 1 ? ` ×${list.length}` : ''}</button>`; }).join('');
   // this line's own pull: what its trains add at its stations (a busier line sharing a station can lift it further)
   const trade = busyBonus(ts.length);
-  return `<div class="row"><div class="grow" data-act="focus:${l.id}"><b>${esc(lineName(l))}</b><small>${lineLen(l)} tiles · ${ts.length}/${cap} trains${trade > 1.01 ? ` · trade ×${trade.toFixed(2)}` : ''}${l.loops ? ` · ${l.loops} loop${l.loops > 1 ? 's' : ''}` : ''}${ts.length ? ` · earned ${money(lineEarned(l))}` : ''}</small>${chips ? `<div class="chips">${chips}</div>` : ''}</div>
+  // preview: roughly what one more train adds, before you pay for it
+  const gain = ts.length < cap ? 0.85 * (lineEstimate(g, l, [...ts, { tier, wagons: 2 }]) - lineEstimate(g, l, ts)) : 0;
+  const preview = ts.length < cap ? ` · next train about <b>+${money(Math.max(0, gain))}/min</b>` : '';
+  return `<div class="row"><div class="grow" data-act="focus:${l.id}"><b>${esc(lineName(l))}</b><small>${lineLen(l)} tiles · ${ts.length}/${cap} trains${trade > 1.01 ? ` · trade ×${trade.toFixed(2)}` : ''}${preview}${l.loops ? ` · ${l.loops} loop${l.loops > 1 ? 's' : ''}` : ''}${ts.length ? ` · earned ${money(lineEarned(l))}` : ''}</small>${chips ? `<div class="chips">${chips}</div>` : ''}</div>
     ${ts.length < cap ? btn(`train:${l.id}`, `+ ${TIERS[tier].name} ${money(tc)}`, g.money >= tc) : l.loops < MAX_LOOPS ? btn(`loop:${l.id}`, `+ Loop ${money(loopCost(lineLen(l), l.loops))}`, g.money >= loopCost(lineLen(l), l.loops)) : lvl(g, 'signals') < 2 ? '<span class="chip">Full: signals in 🛒 fit more</span>' : '<span class="chip">Full</span>'}</div>`;
 }
 const lineEarned = (l: Line) => lineTrains(g, l).reduce((a, t) => a + t.earned, 0);
@@ -262,7 +265,9 @@ $('sheet').addEventListener('click', e => {
 document.querySelectorAll<HTMLButtonElement>('.bar button').forEach(b => b.addEventListener('click', () => {
   unlock(); sfx.ui();
   const tab = b.dataset.tab!;
-  if (sheetKey === tab && (!$('sheet').hidden || mode === 'build')) { closeSheet(); endBuild(); return; }
+  // tapping Build again keeps you building (Cancel is in the hint); other tabs toggle their sheet
+  if (tab === 'build' && mode === 'build') return;
+  if (sheetKey === tab && !$('sheet').hidden) { closeSheet(); endBuild(); return; }
   endBuild();
   view.selected = null;
   if (tab === 'build') startBuild();

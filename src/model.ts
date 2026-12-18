@@ -284,6 +284,33 @@ export function callsAt(g: Game): Map<number, number> {
 /** Busy stations draw more trade: each train after the first that calls there adds BUSY_STEP to the output of the places it serves. */
 export const BUSY_STEP = 0.35, BUSY_MAX = 3;
 export const busyBonus = (trains: number) => Math.min(BUSY_MAX, 1 + BUSY_STEP * Math.max(0, trains - 1));
+/** A rough guess at a line's income per minute with the given trains: what both ends make for each other (with this
+ *  line's trade boost), limited by what the trains can carry, paid by distance. Ignores cargo made by industries from
+ *  deliveries and other lines sharing the stock, so it is a preview, not a promise. */
+export function lineEstimate(g: Game, l: Line, trains: { tier: number; wagons: number }[]): number {
+  if (!trains.length) return 0;
+  const len = lineLen(l), boost = busyBonus(trains.length), calls = callsAt(g);
+  const sa = g.stations.find(s => s.id === l.a), sb = g.stations.find(s => s.id === l.b);
+  if (!sa || !sb) return 0;
+  // units a minute the trains can move one way
+  const carry = trains.reduce((a, t) => a + t.wagons * WAGON_CAP * 60 / (2 * (len / TIERS[t.tier].speed + dwell(g))), 0);
+  let total = 0;
+  for (const [from, to] of [[sa, sb], [sb, sa]] as const) {
+    const want = accepts(g, to), here = catchment(g, from), there = catchment(g, to);
+    const bonus = Math.max(boost, busyBonus(calls.get(from.id) ?? 0));
+    const supply: { c: Cargo; n: number }[] = [];
+    for (const p of here) {
+      const c = KIND[p.kind].makes;
+      if (!c || !want.has(c)) continue;
+      if (c === 'pax' && !there.some(q => q.kind === 'town' && !here.includes(q))) continue;
+      supply.push({ c, n: output(g, p) * bonus / Math.max(1, servedBy(g, p).length) });
+    }
+    supply.sort((x, y) => CARGO[y.c].rate - CARGO[x.c].rate);
+    let room = carry;
+    for (const { c, n } of supply) { const k = Math.min(room, n); room -= k; total += k * CARGO[c].rate * Math.max(6, len) * payMult(g); }
+  }
+  return total;
+}
 export const trainCap = (t: Train) => t.wagons * WAGON_CAP;
 export const trainCost = (tier: number, wagons = 2) => TIERS[tier].cost + wagons * wagonCost(tier);
 export const totalTrains = (g: Game) => g.trains.length;

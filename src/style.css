@@ -45,7 +45,8 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* sheet */
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 52vh; overflow-y: auto; background: var(--paper); border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,0.2); z-index: 7; padding: 10px 16px calc(84px + env(safe-area-inset-bottom)); touch-action: pan-y; animation: up 0.22s ease; }
+/* on phones the sheet ends just above the tab bar, so the bar never hides its last row */
+.sheet { position: fixed; left: 6px; right: 6px; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 72px); max-height: 52vh; overflow-y: auto; background: var(--paper); border-radius: 22px; box-shadow: 0 -8px 30px rgba(0,0,0,0.2); z-index: 7; padding: 10px 16px 14px; touch-action: pan-y; animation: up 0.22s ease; }
 @keyframes up { from { transform: translateY(30px); opacity: 0; } }
 .grip { width: 42px; height: 5px; border-radius: 3px; background: rgba(0,0,0,0.15); margin: 0 auto 6px; }
 .close { position: absolute; right: 10px; top: 8px; width: 34px; height: 34px; border-radius: 10px; font-size: 16px; color: var(--muted); }
