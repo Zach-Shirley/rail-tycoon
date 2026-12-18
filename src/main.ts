@@ -1,5 +1,5 @@
 import './style.css';
-import { type Kind, lineEstimate, callsAt, busyBonus, BUSY_STEP, BUSY_MAX,
+import { type Kind, upgradeAll, upgradeAllCost, lineEstimate, callsAt, busyBonus, BUSY_STEP, BUSY_MAX,
   newGame, tick, checkProgress, planLine, buildLine, buyTrain, addWagon, upgradeTrain, upgradeCost, buyLoop, unlockTier, buyUpgrade, unlockRegion, nextRegion, sellTrain, offline,
   serialize, deserialize, SAVE_KEY, GOALS, ACHIEVEMENTS, UPGRADES, TIERS, REGIONS, REGION_COST, KIND, CARGO, MAX_LOOPS, OFFLINE_CAP_H,
   trainCost, wagonCost, loopCost, lineTrains, capacity, lineLen, catchment, accepts, output, servedBy, lvl, reach, regionOf, perMinute, money, count, duration, trainCap,
@@ -198,8 +198,11 @@ function lineRow(l: Line) {
 const lineEarned = (l: Line) => lineTrains(g, l).reduce((a, t) => a + t.earned, 0);
 function linesSheet() {
   const per = 1 + lvl(g, 'signals');
+  // one tap to bring every older engine up to date, busiest lines first, as far as the money goes
+  const old = upgradeAllCost(g);
+  const upAll = old.trains ? `<div class="row"><div class="grow"><b>Upgrade older trains to ${TIERS[g.tier].name}</b><small>${old.trains} train${old.trains > 1 ? 's' : ''} · ${money(old.cost)} for all. Busiest lines first, as far as your money goes.</small></div>${btn('upgrade-all', 'Upgrade', g.money >= Math.min(...g.trains.filter(t => t.tier < g.tier).map(upgradeCost)))}</div>` : '';
   const pick = g.tier > 0 ? `<div class="chips" style="margin:6px 0">New trains: ${[-1, ...TIERS.slice(0, g.tier + 1).map((_, i) => i)].map(i => `<button type="button" class="chip tchip${(g.buyTier ?? -1) === i ? ' on' : ''}" data-act="buy-tier:${i}">${i < 0 ? 'Best I can afford' : TIERS[i].name}</button>`).join('')}</div>` : '';
-  return `<h2>Lines</h2><p>A line runs one train. Each <b>passing loop</b> fits ${per === 1 ? 'one more train' : `${per} more trains (block signals)`}, up to ${MAX_LOOPS} loops; each loop costs twice the last. Busy lines draw trade: every extra train on a line makes the places at its stations send ${Math.round(BUSY_STEP * 100)}% more, up to ×${BUSY_MAX} once block signals let a line run 7 trains. Busiest lines first.</p>${pick}
+  return `<h2>Lines</h2><p>A line runs one train. Each <b>passing loop</b> fits ${per === 1 ? 'one more train' : `${per} more trains (block signals)`}, up to ${MAX_LOOPS} loops; each loop costs twice the last. Busy lines draw trade: every extra train on a line makes the places at its stations send ${Math.round(BUSY_STEP * 100)}% more, up to ×${BUSY_MAX} once block signals let a line run 7 trains. Busiest lines first.</p>${pick}${upAll}
     ${[...g.lines].sort((a, b) => lineEarned(b) - lineEarned(a)).map(lineRow).join('') || '<p>No lines yet. Tap 🛤 Build to lay your first track.</p>'}`;
 }
 function shopSheet() {
@@ -241,6 +244,7 @@ $('sheet').addEventListener('click', e => {
   else if (act === 'train') { const l = g.lines.find(q => q.id === id)!; const t = buyTrain(g, l, affordableTier(g)); if (t) { sfx.whistle(); toast(g.trains.length <= 2 ? '🚆 Train bought! Tap a train to add wagons or upgrade it.' : `🚆 New ${TIERS[t.tier].name} train on ${esc(lineName(l))}`); } else sfx.no(); }
   else if (act === 'loop') ok(buyLoop(g, g.lines.find(q => q.id === id)!), 'Passing loop built: one more train fits');
   else if (act === 'wagon') ok(addWagon(g, g.trains.find(q => q.id === id)!));
+  else if (act === 'upgrade-all') { const n = upgradeAll(g); ok(n > 0, `${n} engine upgrade${n > 1 ? 's' : ''} done`); }
   else if (act === 'upgrade') ok(upgradeTrain(g, g.trains.find(q => q.id === id)!), 'Engine upgraded');
   else if (act === 'sell') { const t = g.trains.find(q => q.id === id); if (t) { sellTrain(g, t); sfx.ui(); save(); closeSheet(); return; } }
   else if (act === 'tier') ok(unlockTier(g), `${TIERS[g.tier].name} engines unlocked!`);

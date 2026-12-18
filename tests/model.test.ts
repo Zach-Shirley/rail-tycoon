@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { capacity, busyBonus, newGame, planLine, buildLine, buyTrain, tick, offline, serialize, deserialize, checkProgress, money, unlockRegion, REGION_COST, GOALS, ACHIEVEMENTS, OFFLINE_CAP_H, lineLen, type Game } from '../src/model';
+import { capacity, busyBonus, upgradeAll, upgradeAllCost, newGame, planLine, buildLine, buyTrain, tick, offline, serialize, deserialize, checkProgress, money, unlockRegion, REGION_COST, GOALS, ACHIEVEMENTS, OFFLINE_CAP_H, lineLen, type Game } from '../src/model';
 import { botPlay } from '../scripts/sim';
 
 const towns = (g: Game) => g.places.filter(p => p.kind === 'town' && g.regions[Math.floor(p.y / 16)]);
@@ -99,6 +99,20 @@ describe('frontier lakes and signals', () => {
     expect(capacity(l, g)).toBe(3);
     g.up.signals = 2;
     expect(capacity(l, g)).toBe(7);
+  });
+  it('upgrades every older train as far as the money goes', () => {
+    const g = newGame(3);
+    const [a, b] = towns(g);
+    const l = buildLine(g, planLine(g, { place: a }, { place: b }))!;
+    l.loops = 2; g.money = 1e9;
+    for (let i = 0; i < 3; i++) buyTrain(g, l, 0);
+    g.tier = 2;
+    const { trains, cost } = upgradeAllCost(g);
+    expect(trains).toBe(3);
+    g.money = cost;
+    expect(upgradeAll(g)).toBe(6);
+    expect(g.trains.every(t => t.tier === 2)).toBe(true);
+    expect(g.money).toBe(0);
   });
   it('a station draws more trade the more trains call there, so filling a line pays', () => {
     expect(busyBonus(1)).toBe(1);

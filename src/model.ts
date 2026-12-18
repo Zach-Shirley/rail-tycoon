@@ -450,6 +450,21 @@ export function upgradeTrain(g: Game, t: Train): boolean {
   if (g.money < c) return false;
   spend(g, c); t.tier++; return true;
 }
+/** Older trains and what it costs to bring every one up to the best unlocked engine. */
+export function upgradeAllCost(g: Game): { trains: number; cost: number } {
+  let trains = 0, cost = 0;
+  for (const t of g.trains) if (t.tier < g.tier) { trains++; for (let k = t.tier; k < g.tier; k++) cost += upgradeCost({ ...t, tier: k }); }
+  return { trains, cost };
+}
+/** Upgrade older trains one engine at a time, busiest lines first, while the money lasts. Returns how many upgrades were bought. */
+export function upgradeAll(g: Game): number {
+  const earned = new Map<number, number>();
+  for (const t of g.trains) earned.set(t.line, (earned.get(t.line) ?? 0) + t.earned);
+  const order = [...g.trains].sort((a, b) => (earned.get(b.line) ?? 0) - (earned.get(a.line) ?? 0));
+  let n = 0;
+  for (let more = true; more;) { more = false; for (const t of order) if (t.tier < g.tier && upgradeTrain(g, t)) { n++; more = true; } }
+  return n;
+}
 export function buyLoop(g: Game, l: Line): boolean {
   const c = loopCost(lineLen(l), l.loops);
   if (l.loops >= MAX_LOOPS || g.money < c) return false;
