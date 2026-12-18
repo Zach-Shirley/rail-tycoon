@@ -38,7 +38,7 @@ export const KIND: Record<Kind, { name: string; makes?: Cargo; perMin?: number; 
 };
 
 export const REGIONS = ['Greenvale', 'Iron Hills', 'Timberland', 'Capital Coast', 'Frontier Lakes'];
-export const REGION_COST = [0, 60_000, 400_000, 3_000_000, 20_000_000];
+export const REGION_COST = [0, 60_000, 400_000, 3_000_000, 12_000_000];
 export const REGION_BLURB = ['', 'Mines and a steelworks, and more towns', 'Forests, a factory and more farmland', 'The big Capital and its industry', 'Lakes, oil wells, a refinery and stone quarries. Towns there take fuel and stone'];
 
 // ---------- terrain ----------
@@ -587,12 +587,12 @@ export const GOALS: Goal[] = [
   { id: 'pop6k', text: 'Grow a town to 10,000 people', reward: 300_000, done: g => maxPop(g) >= 10_000, progress: prog(maxPop, 10_000) },
   { id: 'rate50k', text: 'Earn $50,000 a minute', reward: 300_000, done: g => perMinute(g) >= 50_000, progress: prog(perMinute, 50_000) },
   { id: 'trains30', text: 'Run 30 trains', reward: 400_000, done: g => g.trains.length >= 30, progress: prog(g => g.trains.length, 30) },
-  { id: 'contracts4', text: 'Raise Better contracts to level 4 in the Shop', reward: 500_000, done: g => lvl(g, 'contracts') >= 4 },
+  { id: 'contracts4', text: 'Raise Better contracts to level 3 in the Shop', reward: 300_000, done: g => lvl(g, 'contracts') >= 3 },
   { id: 'bank3m', text: 'Have $3 million in the bank', reward: 0, done: g => g.money >= 3e6, progress: prog(g => g.money, 3e6) },
   { id: 'rate100k', text: 'Earn $100,000 a minute', reward: 2_000_000, done: g => perMinute(g) >= 100_000, progress: prog(perMinute, 100_000) },
   { id: 'coast', text: 'Buy the Capital Coast region', reward: 800_000, done: g => g.regions[3] },
   { id: 'express', text: 'Unlock Express engines', reward: 1_000_000, done: g => g.tier >= 3 },
-  { id: 'pop50k', text: 'Grow a town to 30,000 people', reward: 3_000_000, done: g => maxPop(g) >= 30_000, progress: prog(maxPop, 30_000) },
+  { id: 'pop50k', text: 'Grow a town to 20,000 people', reward: 3_000_000, done: g => maxPop(g) >= 20_000, progress: prog(maxPop, 20_000) },
   { id: 'trains60', text: 'Run 60 trains', reward: 5_000_000, done: g => g.trains.length >= 60, progress: prog(g => g.trains.length, 60) },
   { id: 'rate1m', text: 'Earn $1 million a minute', reward: 10_000_000, done: g => perMinute(g) >= 1e6, progress: prog(perMinute, 1e6) },
   { id: 'frontier', text: 'Buy the Frontier Lakes region', reward: 10_000_000, done: g => g.regions[4] },
@@ -602,7 +602,7 @@ export const GOALS: Goal[] = [
   { id: 'total500m', text: 'Earn $250 million in total', reward: 20_000_000, done: g => g.stats.earned >= 250e6, progress: prog(g => g.stats.earned, 250e6) },
   { id: 'trains100', text: 'Run 100 trains', reward: 30_000_000, done: g => g.trains.length >= 100, progress: prog(g => g.trains.length, 100) },
   { id: 'rate5m', text: 'Earn $3 million a minute', reward: 50_000_000, done: g => perMinute(g) >= 3e6, progress: prog(perMinute, 3e6) },
-  { id: 'total1b', text: 'Earn $1 billion in total: a true rail tycoon', reward: 0, done: g => g.stats.earned >= 1e9, progress: prog(g => g.stats.earned, 1e9) },
+  { id: 'total1b', text: 'Earn $400 million in total: a true rail tycoon', reward: 0, done: g => g.stats.earned >= 400e6, progress: prog(g => g.stats.earned, 400e6) },
 ];
 
 export interface Achievement { id: string; name: string; desc: string; done: (g: Game) => boolean }
