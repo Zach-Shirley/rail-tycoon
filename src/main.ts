@@ -152,7 +152,7 @@ function placeSheet(p: Place) {
     const goes = outs.map(c => { const to = (Object.keys(KIND) as (keyof typeof KIND)[]).filter(q => KIND[q].takes.includes(c)).map(q => q === 'town' ? 'towns' : `a ${KIND[q].name.toLowerCase()}`); return to.length ? `${dot(c)}${CARGO[c].name} goes to ${to.join(' or ')}.` : ''; }).filter(Boolean).join(' ');
     return `<h2>${p.kind === 'town' ? '🏘' : '🏭'} ${esc(p.name)}</h2>
       ${p.kind === 'town' ? `<p><b>${count(p.pop)}</b> people. Towns grow when trains bring passengers, food and goods.</p>` : `<p>${k.name}.</p>`}
-      ${makes ? `<p>Makes ${makes}${k.makes ? ' ' + dot(k.makes) : ''}.</p>` : ''}${turns ? `<p>Turns ${turns}.</p>` : ''}${goes && p.kind !== 'town' ? `<p>${goes}</p>` : ''}
+      ${makes ? `<p>Makes ${k.makes ? dot(k.makes) : ''}${makes}.</p>` : ''}${turns ? `<p>Turns ${turns}.</p>` : ''}${goes && p.kind !== 'town' ? `<p>${goes}</p>` : ''}
       ${k.takes.length ? `<h3>Takes</h3><div class="chips">${k.takes.map(c => `<span class="chip">${dot(c)}${CARGO[c].name}</span>`).join('')}</div>` : ''}
       <h3>Service</h3><p>${locked ? `🔒 In ${REGIONS[regionOf(p.y)]}, still locked.` : served.length ? `Served by ${served.map(s => esc(s.name)).join(', ')}.` : 'No station yet. Tap 🛤 Build to join it to the network.'}</p>`;
   };
@@ -201,8 +201,8 @@ function shopSheet() {
 function goalsSheet() {
   const got = g.ach.length;
   const done = (i: number) => g.goalsDone.includes(GOALS[i].id);
-  return `<h2>Goals · ${g.goalsDone.filter(id => GOALS.some(q => q.id === id)).length}/${GOALS.length}</h2><ol class="goals-list">${GOALS.map((q, i) => `<li class="${done(i) ? 'done' : i === g.goal ? 'now' : ''}">${done(i) ? '✓ ' : ''}${q.text}${q.reward && !done(i) ? ` <small>(+${money(q.reward)})</small>` : ''}</li>`).slice(0, g.goal + 3).join('')}</ol>
-    ${g.goal + 3 < GOALS.length ? `<p>${GOALS.length - g.goal - 3} more goals after these.</p>` : ''}
+  return `<h2>Goals · ${g.goalsDone.filter(id => GOALS.some(q => q.id === id)).length}/${GOALS.length}</h2><ol class="goals-list">${GOALS.map((q, i) => `<li class="${done(i) ? 'done' : i === g.goal ? 'now' : ''}">${done(i) ? '✓ ' : ''}${q.text}${q.reward && !done(i) ? ` <small>(+${money(q.reward)})</small>` : ''}</li>`).filter((_, i) => i < g.goal + 3 || done(i)).join('')}</ol>
+    ${GOALS.filter((_, i) => i >= g.goal + 3 && !done(i)).length ? `<p>${GOALS.filter((_, i) => i >= g.goal + 3 && !done(i)).length} more goals after these.</p>` : ''}
     <h3>Achievements · ${got}/${ACHIEVEMENTS.length}</h3><div class="ach">${ACHIEVEMENTS.map(a => `<div class="${g.ach.includes(a.id) ? 'got' : ''}"><b>${g.ach.includes(a.id) ? '🏅 ' : ''}${a.name}</b>${a.desc}</div>`).join('')}</div>
     <h3>Your railway</h3><div class="chips"><span class="chip">${count(g.stats.trips)} trips</span><span class="chip">Earned ${money(g.stats.earned)}</span><span class="chip">Best ${money(g.stats.bestRate)}/min</span><span class="chip">Played ${duration(g.time)}</span></div>
     <p style="margin-top:14px"><button type="button" class="btn alt" data-act="reset">Start a new map</button></p>`;

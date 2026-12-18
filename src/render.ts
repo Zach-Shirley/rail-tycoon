@@ -162,11 +162,6 @@ export class View {
         c.fillText(`Buy it in the Shop for ${money(REGION_COST[k])}`, cx, y0 + 43);
       }
     }
-    // region names on open bands
-    for (let k = 1; k < g.regions.length; k++) if (g.regions[k]) {
-      c.fillStyle = 'rgba(40,70,40,0.35)'; c.font = 'italic 600 13px system-ui, sans-serif'; c.textAlign = 'left';
-      c.fillText(REGIONS[k], 8, k * BAND * TILE + 16);
-    }
     this.dirty = false;
   }
 
@@ -298,6 +293,10 @@ export class View {
       this.drawTrain(c, t, base, detail, far, l);
     }
     c.setTransform(base);
+    // region names on open bands, kept at the left edge of the screen so a phone never cuts them off
+    const nameX = Math.max(8, this.cam.x - this.w / 2 / z + 8);
+    c.fillStyle = 'rgba(40,70,40,0.45)'; c.font = 'italic 600 13px system-ui, sans-serif'; c.textAlign = 'left';
+    for (let k = 1; k < g.regions.length; k++) if (g.regions[k]) c.fillText(REGIONS[k], nameX, k * BAND * TILE + 16);
     // selection ring
     if (this.selected) {
       const at = this.selectedPos();

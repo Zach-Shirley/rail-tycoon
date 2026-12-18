@@ -636,16 +636,11 @@ export const ACHIEVEMENTS: Achievement[] = [
 
 /** Check goals and achievements; returns what was just completed (rewards are paid). */
 export function checkProgress(g: Game): { goals: Goal[]; ach: Achievement[] } {
+  // any goal already met pays out now, even if an earlier one is still open, so nothing you've done waits behind a slow goal
   const goals: Goal[] = [];
-  for (;;) {
-    g.goal = GOALS.findIndex(q => !g.goalsDone.includes(q.id));
-    if (g.goal < 0) { g.goal = GOALS.length; break; }
-    const q = GOALS[g.goal];
-    if (!q.done(g)) break;
-    g.money += q.reward;
-    g.goalsDone.push(q.id);
-    goals.push(q);
-  }
+  for (const q of GOALS) if (!g.goalsDone.includes(q.id) && q.done(g)) { g.money += q.reward; g.goalsDone.push(q.id); goals.push(q); }
+  g.goal = GOALS.findIndex(q => !g.goalsDone.includes(q.id));
+  if (g.goal < 0) g.goal = GOALS.length;
   const ach: Achievement[] = [];
   for (const a of ACHIEVEMENTS) if (!g.ach.includes(a.id) && a.done(g)) { g.ach.push(a.id); ach.push(a); }
   return { goals, ach };
