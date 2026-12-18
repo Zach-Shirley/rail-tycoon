@@ -1,5 +1,5 @@
 import './style.css';
-import { lineEstimate, callsAt, busyBonus, BUSY_STEP, BUSY_MAX,
+import { type Kind, lineEstimate, callsAt, busyBonus, BUSY_STEP, BUSY_MAX,
   newGame, tick, checkProgress, planLine, buildLine, buyTrain, addWagon, upgradeTrain, upgradeCost, buyLoop, unlockTier, buyUpgrade, unlockRegion, nextRegion, sellTrain, offline,
   serialize, deserialize, SAVE_KEY, GOALS, ACHIEVEMENTS, UPGRADES, TIERS, REGIONS, REGION_COST, KIND, CARGO, MAX_LOOPS, OFFLINE_CAP_H,
   trainCost, wagonCost, loopCost, lineTrains, capacity, lineLen, catchment, accepts, output, servedBy, lvl, reach, regionOf, perMinute, money, count, duration, trainCap,
@@ -149,10 +149,18 @@ function placeSheet(p: Place) {
     const turns = Object.entries(k.turns ?? {}).map(([a, b]) => `${dot(a as Cargo)}${CARGO[a as Cargo].name} → ${dot(b as Cargo)}${CARGO[b as Cargo].name}`).join(', ');
     // where what it makes should go, so a pile of steel at a steelworks says "to a factory"
     const outs = [...new Set([k.makes, ...Object.values(k.turns ?? {})].filter(Boolean) as Cargo[])];
-    const goes = outs.map(c => { const to = (Object.keys(KIND) as (keyof typeof KIND)[]).filter(q => KIND[q].takes.includes(c)).map(q => q === 'town' ? 'towns' : `a ${KIND[q].name.toLowerCase()}`); return to.length ? `${dot(c)}${CARGO[c].name} goes to ${to.join(' or ')}.` : ''; }).filter(Boolean).join(' ');
+    // and if the only taker is still in a locked region, say where, so an ore line's slow start makes sense
+    const where = (q: Kind) => {
+      if (q === 'town' || g.places.some(x => x.kind === q && g.regions[regionOf(x.y)])) return '';
+      const first = g.places.filter(x => x.kind === q).sort((a, b) => a.y - b.y)[0];
+      return first ? ` (the first is in ${REGIONS[regionOf(first.y)]}, still locked)` : '';
+    };
+    const goes = outs.map(c => { const to = (Object.keys(KIND) as Kind[]).filter(q => KIND[q].takes.includes(c)).map(q => (q === 'town' ? 'towns' : `a ${KIND[q].name.toLowerCase()}`) + where(q)); return to.length ? `${dot(c)}${CARGO[c].name} goes to ${to.join(' or ')}.` : ''; }).filter(Boolean).join(' ');
+    // what is piled up at its stations, waiting for a train
+    const waiting = outs.map(c => [c, served.reduce((a, st) => a + (st.stock[c] ?? 0), 0)] as const).filter(([, n]) => n >= 1).map(([c, n]) => `${dot(c)}${count(n)} ${CARGO[c].name.toLowerCase()}`).join(', ');
     return `<h2>${p.kind === 'town' ? '🏘' : '🏭'} ${esc(p.name)}</h2>
       ${p.kind === 'town' ? `<p><b>${count(p.pop)}</b> people. Towns grow when trains bring passengers, food and goods.</p>` : `<p>${k.name}.</p>`}
-      ${makes ? `<p>Makes ${k.makes ? dot(k.makes) : ''}${makes}.</p>` : ''}${turns ? `<p>Turns ${turns}.</p>` : ''}${goes && p.kind !== 'town' ? `<p>${goes}</p>` : ''}
+      ${makes ? `<p>Makes ${k.makes ? dot(k.makes) : ''}${makes}.</p>` : ''}${turns ? `<p>Turns ${turns}.</p>` : ''}${goes && p.kind !== 'town' ? `<p>${goes}</p>` : ''}${waiting && p.kind !== 'town' ? `<p>Waiting at its station: ${waiting}.</p>` : ''}
       ${k.takes.length ? `<h3>Takes</h3><div class="chips">${k.takes.map(c => `<span class="chip">${dot(c)}${CARGO[c].name}</span>`).join('')}</div>` : ''}
       <h3>Service</h3><p>${locked ? `🔒 In ${REGIONS[regionOf(p.y)]}, still locked.` : served.length ? `Served by ${served.length > 1 ? 'stations' : 'the station'} ${served.map(s => `<b>${esc(s.name)}</b>`).join(', ')}.` : 'No station yet. Tap 🛤 Build to join it to the network.'}</p>`;
   };
