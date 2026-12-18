@@ -13,6 +13,25 @@ describe('map', () => {
   });
 });
 
+describe('names', () => {
+  it('no map repeats a place name, and a new station takes the name shown when it was planned', () => {
+    for (let seed = 1; seed <= 100; seed++) { const n = newGame(seed).places.map(p => p.name); expect(new Set(n).size).toBe(n.length); }
+    const g = newGame(3);
+    const [a, b] = towns(g);
+    const plan = planLine(g, { place: a }, { place: b });
+    buildLine(g, plan);
+    expect(g.stations.map(s => s.name)).toEqual([plan.nameA, plan.nameB]);
+    expect(plan.nameA).toBe(a.name);
+  });
+  it('population goals ignore towns on locked land', () => {
+    const g = newGame(3);
+    for (const p of g.places) if (p.kind === 'town' && Math.floor(p.y / 16) > 0) p.pop = 50_000;
+    g.goalsDone = GOALS.slice(0, GOALS.findIndex(q => q.id === 'pop1k')).map(q => q.id);
+    checkProgress(g);
+    expect(g.goalsDone).not.toContain('pop1k');
+  });
+});
+
 describe('lines and trains', () => {
   it('plans a route with stations at both ends, charges for it, and refuses a duplicate', () => {
     const g = newGame(3);

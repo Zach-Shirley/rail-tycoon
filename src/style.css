@@ -45,12 +45,12 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* sheet */
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 62vh; overflow-y: auto; background: var(--paper); border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,0.2); z-index: 7; padding: 10px 16px calc(84px + env(safe-area-inset-bottom)); touch-action: pan-y; animation: up 0.22s ease; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 52vh; overflow-y: auto; background: var(--paper); border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,0.2); z-index: 7; padding: 10px 16px calc(84px + env(safe-area-inset-bottom)); touch-action: pan-y; animation: up 0.22s ease; }
 @keyframes up { from { transform: translateY(30px); opacity: 0; } }
 .grip { width: 42px; height: 5px; border-radius: 3px; background: rgba(0,0,0,0.15); margin: 0 auto 6px; }
 .close { position: absolute; right: 10px; top: 8px; width: 34px; height: 34px; border-radius: 10px; font-size: 16px; color: var(--muted); }
 @media (min-width: 900px) {
-  .sheet { left: auto; right: 14px; top: 76px; bottom: 90px; width: 380px; max-height: none; border-radius: 22px; padding-bottom: 16px; }
+  .sheet { left: auto; right: 14px; top: 104px; bottom: 90px; width: 380px; max-height: none; border-radius: 22px; padding-bottom: 16px; }
 }
 .sheet h2 { margin: 2px 40px 2px 0; font-size: 20px; }
 .sheet h3 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
@@ -84,3 +84,6 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .card p { color: var(--muted); margin: 6px 0 14px; line-height: 1.45; }
 .card .big { font-size: 30px; font-weight: 900; color: var(--green); margin: 6px 0; }
 .paused-badge { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); background: rgba(36,49,39,0.85); color: #fff; padding: 12px 20px; border-radius: 16px; font-weight: 800; z-index: 4; pointer-events: none; }
+
+.tchip { border: 0; cursor: pointer; font-size: 12px; font-weight: 800; color: var(--ink); }
+.tchip:active { transform: translateY(1px); }

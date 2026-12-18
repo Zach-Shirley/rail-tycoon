@@ -137,10 +137,13 @@ export class View {
       c.strokeStyle = 'rgba(255,255,255,0.06)'; c.lineWidth = 6;
       for (let d = -hh; d < g.w * TILE; d += 22) { c.beginPath(); c.moveTo(d, y0 + hh); c.lineTo(d + hh, y0); c.stroke(); }
       if (k === g.regions.indexOf(false)) {
-        c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '700 20px system-ui, sans-serif';
-        c.fillText(`🔒 ${REGIONS[k]}`, g.w * TILE / 2, y0 + 70);
-        c.font = '500 13px system-ui, sans-serif'; c.fillStyle = 'rgba(255,255,255,0.85)';
-        c.fillText(`Buy it in the Shop for ${money(REGION_COST[k])}`, g.w * TILE / 2, y0 + 92);
+        // the top two rows of a region never hold places, so the sign sits there, clear of their labels
+        const cx = g.w * TILE / 2;
+        c.fillStyle = 'rgba(30,40,32,0.55)'; c.beginPath(); c.roundRect(cx - 150, y0 + 5, 300, 46, 14); c.fill();
+        c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '700 18px system-ui, sans-serif';
+        c.fillText(`🔒 ${REGIONS[k]}`, cx, y0 + 25);
+        c.font = '500 12.5px system-ui, sans-serif'; c.fillStyle = 'rgba(255,255,255,0.9)';
+        c.fillText(`Buy it in the Shop for ${money(REGION_COST[k])}`, cx, y0 + 43);
       }
     }
     // region names on open bands
@@ -312,7 +315,7 @@ export class View {
 
   /** What is under a screen point: a train first, then a station, then a place. */
   hit(sx: number, sy: number): { kind: 'station' | 'place' | 'train'; id: number } | null {
-    const w = this.toWorld(sx, sy), g = this.g, r = 22 / Math.max(0.8, this.cam.z);
+    const w = this.toWorld(sx, sy), g = this.g, r = Math.max(22, 24 / this.cam.z); // at least ~24 screen px, thumb-sized when zoomed out
     let best: { kind: 'station' | 'place' | 'train'; id: number } | null = null, bd = r;
     for (const t of g.trains) { const p = this.trainPos(t); if (p) { const d = Math.hypot(p.x - w.x, p.y - w.y); if (d < bd * 0.8) { bd = d; best = { kind: 'train', id: t.id }; } } }
     if (best) return best;

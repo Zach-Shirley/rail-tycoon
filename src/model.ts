@@ -27,12 +27,12 @@ export const KIND: Record<Kind, { name: string; makes?: Cargo; perMin?: number; 
   mill: { name: 'Mill', takes: ['grain'], turns: { grain: 'food' } },
   mine: { name: 'Mine', makes: 'ore', perMin: 40, takes: [] },
   steelworks: { name: 'Steelworks', takes: ['ore'], turns: { ore: 'steel' } },
-  camp: { name: 'Lumber camp', makes: 'wood', perMin: 40, takes: [] },
+  camp: { name: 'Lumber Camp', makes: 'wood', perMin: 40, takes: [] },
   factory: { name: 'Factory', takes: ['steel', 'wood'], turns: { steel: 'goods', wood: 'goods' } },
 };
 
 export const REGIONS = ['Greenvale', 'Iron Hills', 'Timberland', 'Capital Coast'];
-export const REGION_COST = [0, 60_000, 600_000, 6_000_000];
+export const REGION_COST = [0, 60_000, 400_000, 6_000_000];
 
 // ---------- terrain ----------
 export const enum T { Grass = 0, Forest = 1, Hill = 2, Water = 3, Rock = 4 }
@@ -43,7 +43,7 @@ export const STATION_COST = 1500;
 export const TIERS = [
   { name: 'Steam', speed: 1.3, maxWagons: 3, cost: 4000, unlock: 0, color: '#3d4a5c' },
   { name: 'Diesel', speed: 2.1, maxWagons: 5, cost: 15000, unlock: 25_000, color: '#d9643a' },
-  { name: 'Electric', speed: 3.2, maxWagons: 7, cost: 60_000, unlock: 300_000, color: '#2f8f7a' },
+  { name: 'Electric', speed: 3.2, maxWagons: 7, cost: 60_000, unlock: 200_000, color: '#2f8f7a' },
   { name: 'Express', speed: 4.8, maxWagons: 10, cost: 250_000, unlock: 2_500_000, color: '#c23b54' },
 ];
 export const WAGON_CAP = 30;
@@ -144,13 +144,22 @@ export function newGame(seed = Math.floor(Math.random() * 1e9)): Game {
         if (terrain[y * W + x] === T.Water || terrain[y * W + x] === T.Rock) continue;
         if (places.some(p => Math.abs(p.x - x) + Math.abs(p.y - y) < (tries < 300 ? 7 : 5))) continue;
         const pop = kind === 'town' ? TOWN_POP[band][townK++] ?? 300 : 0;
-        const name = kind === 'town' ? TOWN_NAMES[ti++ % TOWN_NAMES.length] : `${TOWN_NAMES[(ti + places.length * 7) % TOWN_NAMES.length].split(' ')[0]} ${KIND[kind].name}`;
+        const name = kind === 'town' ? TOWN_NAMES[ti++ % TOWN_NAMES.length] : ''; // industries are named after a nearby town below
         places.push({ id: id++, kind, x, y, name, pop, level: 1, shipped: 0 });
         // clear the ground the place stands on and around it
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const k = (y + dy) * W + x + dx; if (terrain[k] === T.Rock || terrain[k] === T.Hill) terrain[k] = T.Grass; }
         break;
       }
     }
+  }
+  // industries take the name of the nearest town whose name is still free for that kind ("Ashby Farm")
+  const towns = places.filter(p => p.kind === 'town'), used = new Set(towns.map(p => p.name));
+  const spare = TOWN_NAMES.filter(n => !used.has(n));
+  for (const p of places) {
+    if (p.kind === 'town') continue;
+    const near = [...towns].sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+    const pick = [...near.map(t => t.name), ...spare].map(n => `${n.split(' ')[0]} ${KIND[p.kind].name}`).find(n => !used.has(n)) ?? `${KIND[p.kind].name} ${p.id}`;
+    p.name = pick; used.add(pick);
   }
   return {
     v: 1, seed, w: W, h: H, terrain, places, stations: [], lines: [], trains: [],
@@ -200,7 +209,7 @@ export const perMinute = (g: Game) => g.rate * 60;
 
 // ---------- planning a line ----------
 export interface Endpoint { station?: Station; place?: Place }
-export interface Plan { ok: boolean; why?: string; path: [number, number][]; cost: number; a: [number, number]; b: [number, number]; newA: boolean; newB: boolean; bridges: number }
+export interface Plan { ok: boolean; why?: string; path: [number, number][]; cost: number; a: [number, number]; b: [number, number]; newA: boolean; newB: boolean; bridges: number; nameA?: string; nameB?: string }
 
 /** Where to put a new station for place p. Avoids spots that would also serve the far end, so the two ends stay apart and passengers have somewhere to go. */
 function stationSpot(g: Game, p: Place, toward: [number, number], taken: [number, number][], avoid: Place[] = []): [number, number] | null {
@@ -277,20 +286,23 @@ export function planLine(g: Game, A: Endpoint, B: Endpoint): Plan {
   }
   const newA = !stationAt(g, sa[0], sa[1]), newB = !stationAt(g, sb[0], sb[1]);
   money += (newA ? STATION_COST : 0) + (newB ? STATION_COST : 0);
-  return { ok: true, path, cost: Math.round(money), a: sa, b: sb, newA, newB, bridges };
+  const nameA = stationAt(g, sa[0], sa[1])?.name ?? freeName(g, A.place?.name ?? 'Junction');
+  const nameB = stationAt(g, sb[0], sb[1])?.name ?? freeName(g, B.place?.name ?? 'Junction', [nameA]);
+  return { ok: true, path, cost: Math.round(money), a: sa, b: sb, newA, newB, bridges, nameA, nameB };
 }
 
-function stationName(g: Game, x: number, y: number) {
-  const p = g.places.filter(q => Math.max(Math.abs(q.x - x), Math.abs(q.y - y)) <= 2).sort((a, b) => (a.kind === 'town' ? -1 : 0) - (b.kind === 'town' ? -1 : 0))[0];
-  const base = p ? (p.kind === 'town' ? p.name : p.name) : 'Junction';
-  const same = g.stations.filter(s => s.name.startsWith(base)).length;
-  return same ? `${base} ${['East', 'West', 'North', 'South'][same % 4]}` : base;
+/** A station is named after the place it was built for; a second station there gets a compass word. */
+function freeName(g: Game, base: string, also: string[] = []) {
+  const used = new Set([...g.stations.map(s => s.name), ...also]);
+  for (const n of [base, ...['East', 'West', 'North', 'South'].map(w => `${base} ${w}`)]) if (!used.has(n)) return n;
+  let k = 2; while (used.has(`${base} ${k}`)) k++;
+  return `${base} ${k}`;
 }
 
 export function buildLine(g: Game, plan: Plan): Line | null {
   if (!plan.ok || g.money < plan.cost) return null;
-  const mk = (p: [number, number]) => stationAt(g, p[0], p[1]) ?? (g.stations.push({ id: g.nextId++, x: p[0], y: p[1], name: stationName(g, p[0], p[1]), stock: {} }), g.stations[g.stations.length - 1]);
-  const a = mk(plan.a), b = mk(plan.b);
+  const mk = (p: [number, number], name: string) => stationAt(g, p[0], p[1]) ?? (g.stations.push({ id: g.nextId++, x: p[0], y: p[1], name: freeName(g, name), stock: {} }), g.stations[g.stations.length - 1]);
+  const a = mk(plan.a, plan.nameA ?? 'Junction'), b = mk(plan.b, plan.nameB ?? 'Junction');
   const line: Line = { id: g.nextId++, a: a.id, b: b.id, path: plan.path, loops: 0, built: g.time };
   g.lines.push(line);
   spend(g, plan.cost);
@@ -302,6 +314,8 @@ export function buildLine(g: Game, plan: Plan): Line | null {
 function spend(g: Game, n: number) { g.money -= n; g.stats.spent += n; }
 
 // ---------- buying ----------
+/** The best unlocked engine you can afford now (falls back to the newest, for showing its price). */
+export function affordableTier(g: Game) { for (let t = g.tier; t > 0; t--) if (g.money >= trainCost(t)) return t; return 0; }
 export function buyTrain(g: Game, l: Line, tier = g.tier, wagons = 2): Train | null {
   const cost = trainCost(tier, wagons);
   if (g.money < cost || lineTrains(g, l).length >= capacity(l) || tier > g.tier) return null;
@@ -454,22 +468,23 @@ export function offline(g: Game, now: number): { secs: number; money: number } {
 
 // ---------- goals and achievements ----------
 export interface Goal { id: string; text: string; reward: number; done: (g: Game) => boolean; progress?: (g: Game) => [number, number] }
-const maxPop = (g: Game) => Math.max(...g.places.filter(p => p.kind === 'town').map(p => p.pop));
+// only towns on land you own count, so a big town in a locked region doesn't finish a goal for you
+const maxPop = (g: Game) => Math.max(0, ...g.places.filter(p => p.kind === 'town' && g.regions[regionOf(p.y)]).map(p => p.pop));
 const del = (c: Cargo) => (g: Game) => g.stats.delivered[c];
 const prog = (f: (g: Game) => number, n: number) => (g: Game): [number, number] => [Math.min(n, f(g)), n];
 export const GOALS: Goal[] = [
   { id: 'line', text: 'Join two towns with a line: tap 🛤 Build, then two towns', reward: 1500, done: g => g.lines.length >= 1 },
   { id: 'train', text: 'Buy a train for your line', reward: 1500, done: g => g.trains.length >= 1 },
   { id: 'earn3k', text: 'Earn your first $3,000', reward: 2000, done: g => g.stats.earned >= 3000, progress: prog(g => g.stats.earned, 3000) },
-  { id: 'grain', text: 'Carry grain from a farm to the mill', reward: 3000, done: g => g.stats.delivered.grain >= 100, progress: prog(del('grain'), 100) },
-  { id: 'food', text: 'Bring food from the mill to a town', reward: 4000, done: g => g.stats.delivered.food >= 80, progress: prog(del('food'), 80) },
+  { id: 'grain', text: 'Carry 100 grain from a farm to a mill', reward: 3000, done: g => g.stats.delivered.grain >= 100, progress: prog(del('grain'), 100) },
+  { id: 'food', text: 'Bring 80 food from the mill to a town', reward: 4000, done: g => g.stats.delivered.food >= 80, progress: prog(del('food'), 80) },
   { id: 'lines3', text: 'Run 3 lines', reward: 5000, done: g => g.lines.length >= 3, progress: prog(g => g.lines.length, 3) },
-  { id: 'rate1k', text: 'Earn $1,000 a minute', reward: 6000, done: g => perMinute(g) >= 1000, progress: prog(perMinute, 1000) },
+  { id: 'rate1k', text: 'Earn $2,000 a minute', reward: 6000, done: g => perMinute(g) >= 2000, progress: prog(perMinute, 2000) },
   { id: 'diesel', text: 'Unlock diesel engines in the Shop', reward: 5000, done: g => g.tier >= 1 },
   { id: 'pop1k', text: 'Grow a town to 1,000 people', reward: 8000, done: g => maxPop(g) >= 1000, progress: prog(maxPop, 1000) },
   { id: 'trains5', text: 'Run 5 trains', reward: 8000, done: g => g.trains.length >= 5, progress: prog(g => g.trains.length, 5) },
   { id: 'loop', text: 'Add a passing loop so a line can run 2 trains', reward: 8000, done: g => g.lines.some(l => l.loops > 0) },
-  { id: 'rate2500', text: 'Earn $2,500 a minute', reward: 10_000, done: g => perMinute(g) >= 2500, progress: prog(perMinute, 2500) },
+  { id: 'rate2500', text: 'Earn $3,500 a minute', reward: 10_000, done: g => perMinute(g) >= 3500, progress: prog(perMinute, 3500) },
   { id: 'wagons', text: 'Give a train 5 wagons', reward: 12_000, done: g => g.trains.some(t => t.wagons >= 5) },
   { id: 'iron', text: 'Buy the Iron Hills region', reward: 15_000, done: g => g.regions[1] },
   { id: 'ore1k', text: 'Deliver 1,000 ore to a steelworks', reward: 20_000, done: g => g.stats.delivered.ore >= 1000, progress: prog(del('ore'), 1000) },

@@ -3,7 +3,7 @@ import {
   newGame, tick, checkProgress, planLine, buildLine, buyTrain, addWagon, upgradeTrain, upgradeCost, buyLoop, unlockTier, buyUpgrade, unlockRegion, nextRegion, sellTrain, offline,
   serialize, deserialize, SAVE_KEY, GOALS, ACHIEVEMENTS, UPGRADES, TIERS, REGIONS, REGION_COST, KIND, CARGO, MAX_LOOPS, OFFLINE_CAP_H,
   trainCost, wagonCost, loopCost, lineTrains, capacity, lineLen, catchment, accepts, output, servedBy, lvl, reach, regionOf, perMinute, money, count, duration, trainCap,
-  type Game, type Plan, type Endpoint, type Place, type Station, type Line, type Train, type Cargo,
+  affordableTier, type Game, type Plan, type Endpoint, type Place, type Station, type Line, type Train, type Cargo,
 } from './model';
 import { View, TILE } from './render';
 import { sfx, unlock, isMuted, setMuted, pauseAudio } from './audio';
@@ -31,7 +31,7 @@ let plan: Plan | null = null;
 
 // ---------- small UI helpers ----------
 let toastTimer = 0;
-function toast(html: string, ms = 2600) {
+function toast(html: string, ms = 2000) {
   const t = $('toast'); t.innerHTML = html; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => t.classList.remove('show'), ms);
 }
@@ -112,7 +112,7 @@ function buildTap(target: { kind: string; id: number }) {
   sfx.ui();
   const A = pickA, p = plan;
   const fl = flows(placesNear(p.a[0], p.a[1]), placesNear(p.b[0], p.b[1]));
-  const nameA = esc((A.station ?? A.place!).name), nameB = esc((e.station ?? e.place!).name);
+  const nameA = esc(p.nameA ?? ''), nameB = esc(p.nameB ?? '');
   openSheet('build', () => `<h2>${nameA} ⇄ ${nameB}</h2>
     <p>${p.path.length - 1} tiles of track${p.bridges ? `, ${p.bridges} bridge tile${p.bridges > 1 ? 's' : ''}` : ''}${p.newA || p.newB ? `, ${(p.newA ? 1 : 0) + (p.newB ? 1 : 0)} new station${p.newA && p.newB ? 's' : ''}` : ''}.</p>
     <h3>It will carry</h3>${fl.length ? `<div>${fl.map(f => `<div class="chip" style="display:inline-block;margin:2px">${f}</div>`).join('')}</div>` : '<p>Nothing yet: neither end makes what the other end takes. Try joining a farm to a mill, a mine to a steelworks, or two towns.</p>'}
@@ -163,9 +163,11 @@ function trainSheet(t: Train) {
 }
 function lineRow(l: Line) {
   const ts = lineTrains(g, l), cap = capacity(l);
-  const tc = trainCost(g.tier);
-  return `<div class="row"><div class="grow" data-act="focus:${l.id}"><b>${esc(lineName(l))}</b><small>${lineLen(l)} tiles · ${ts.length}/${cap} trains${l.loops ? ` · ${l.loops} passing loop${l.loops > 1 ? 's' : ''}` : ''}</small></div>
-    ${ts.length < cap ? btn(`train:${l.id}`, `+ ${TIERS[g.tier].name} ${money(tc)}`, g.money >= tc) : l.loops < MAX_LOOPS ? btn(`loop:${l.id}`, `+ Loop ${money(loopCost(lineLen(l), l.loops))}`, g.money >= loopCost(lineLen(l), l.loops)) : '<span class="chip">Full</span>'}</div>`;
+  const tier = affordableTier(g), tc = trainCost(tier);
+  // each train is a chip: tap it to add wagons, upgrade or sell
+  const chips = ts.map(t => `<button type="button" class="chip tchip" data-act="pick-train:${t.id}" style="border-left:4px solid ${TIERS[t.tier].color}">🚆 ${TIERS[t.tier].name} · ${t.wagons}w</button>`).join('');
+  return `<div class="row"><div class="grow" data-act="focus:${l.id}"><b>${esc(lineName(l))}</b><small>${lineLen(l)} tiles · ${ts.length}/${cap} trains${l.loops ? ` · ${l.loops} passing loop${l.loops > 1 ? 's' : ''}` : ''}</small>${chips ? `<div class="chips">${chips}</div>` : ''}</div>
+    ${ts.length < cap ? btn(`train:${l.id}`, `+ ${TIERS[tier].name} ${money(tc)}`, g.money >= tc) : l.loops < MAX_LOOPS ? btn(`loop:${l.id}`, `+ Loop ${money(loopCost(lineLen(l), l.loops))}`, g.money >= loopCost(lineLen(l), l.loops)) : '<span class="chip">Full</span>'}</div>`;
 }
 function linesSheet() {
   return `<h2>Lines</h2><p>Each line runs one train. Add a <b>passing loop</b> so another train can share the track (up to ${MAX_LOOPS} loops).</p>
@@ -207,14 +209,15 @@ $('sheet').addEventListener('click', e => {
     progress();
   } else if (act === 'cancel-plan') { sfx.ui(); startBuild(); }
   else if (act === 'build-more') { sfx.ui(); startBuild(); }
-  else if (act === 'train') { const l = g.lines.find(q => q.id === id)!; const t = buyTrain(g, l); if (t) { sfx.whistle(); toast(`🚆 New ${TIERS[t.tier].name} train on ${esc(lineName(l))}`); } else sfx.no(); }
+  else if (act === 'train') { const l = g.lines.find(q => q.id === id)!; const t = buyTrain(g, l, affordableTier(g)); if (t) { sfx.whistle(); toast(g.trains.length <= 2 ? '🚆 Train bought! Tap a train to add wagons or upgrade it.' : `🚆 New ${TIERS[t.tier].name} train on ${esc(lineName(l))}`); } else sfx.no(); }
   else if (act === 'loop') ok(buyLoop(g, g.lines.find(q => q.id === id)!), 'Passing loop built: one more train fits');
   else if (act === 'wagon') ok(addWagon(g, g.trains.find(q => q.id === id)!));
   else if (act === 'upgrade') ok(upgradeTrain(g, g.trains.find(q => q.id === id)!), 'Engine upgraded');
-  else if (act === 'sell') { const t = g.trains.find(q => q.id === id); if (t) { sellTrain(g, t); sfx.ui(); closeSheet(); return; } }
+  else if (act === 'sell') { const t = g.trains.find(q => q.id === id); if (t) { sellTrain(g, t); sfx.ui(); save(); closeSheet(); return; } }
   else if (act === 'tier') ok(unlockTier(g), `${TIERS[g.tier].name} engines unlocked!`);
-  else if (act === 'region') { const r = nextRegion(g); if (unlockRegion(g)) { sfx.goal(); view.dirty = true; toast(`🗺 ${REGIONS[r!]} is yours!`); closeSheet(); view.frame(r!); return; } sfx.no(); }
+  else if (act === 'region') { const r = nextRegion(g); if (unlockRegion(g)) { sfx.goal(); view.dirty = true; toast(`🗺 ${REGIONS[r!]} is yours!`); save(); closeSheet(); view.frame(r!); return; } sfx.no(); }
   else if (act === 'up') ok(buyUpgrade(g, arg), 'Upgrade bought');
+  else if (act === 'pick-train') { const t = g.trains.find(q => q.id === id); if (t) { sfx.ui(); centerOn(view.trainPos(t)); view.selected = { kind: 'train', id }; openSheet('thing', trainSheet(t)); } return; }
   else if (act === 'focus') { const l = g.lines.find(q => q.id === id)!; const m = l.path[Math.floor(l.path.length / 2)]; view.cam.x = (m[0] + 0.5) * TILE; view.cam.y = (m[1] + 0.5) * TILE; view.clampCam(); sfx.ui(); }
   else if (act === 'reset') {
     showModal(`<h2>Start a new map?</h2><p>Your railway, money and goals start over. Achievements are lost too.</p>
@@ -225,6 +228,7 @@ $('sheet').addEventListener('click', e => {
     return;
   }
   progress();
+  save(); // a purchase is never lost to a closed tab
   refreshSheet();
   updateHud(true);
 });
@@ -288,9 +292,18 @@ canvas.addEventListener('pointercancel', e => { pts.delete(e.pointerId); downAt 
 canvas.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function zoomAt(sx: number, sy: number, f: number) {
   const before = view.toWorld(sx, sy);
-  view.cam.z = Math.max(0.45, Math.min(3, view.cam.z * f));
+  // never zoom out past the point where the map's width fills the screen
+  view.cam.z = Math.max(Math.max(0.45, (view.w / (g.w * TILE)) * 0.95), Math.min(3, view.cam.z * f));
   const after = view.toWorld(sx, sy);
   view.cam.x += before.x - after.x; view.cam.y += before.y - after.y;
+  view.clampCam();
+}
+/** Move the camera so a world point sits in the part of the map the open sheet leaves visible. */
+function centerOn(w: { x: number; y: number } | null) {
+  if (!w) return;
+  const desk = window.innerWidth >= 900;
+  view.cam.x = w.x + (desk ? 200 / view.cam.z : 0);
+  view.cam.y = w.y + (desk ? 0 : window.innerHeight * 0.22 / view.cam.z);
   view.clampCam();
 }
 function tap(sx: number, sy: number) {
@@ -314,8 +327,8 @@ window.addEventListener('keydown', e => {
 // ---------- progress, HUD ----------
 function progress() {
   const r = checkProgress(g);
-  for (const q of r.goals) { sfx.goal(); toast(`🎯 Goal done: ${q.text.split(':')[0]}${q.reward ? ` · +${money(q.reward)}` : ''}`, 3600); $('goal').classList.remove('flash'); void $('goal').offsetWidth; $('goal').classList.add('flash'); }
-  for (const a of r.ach) setTimeout(() => toast(`🏅 Achievement: <b>${a.name}</b>`, 3000), r.goals.length ? 3000 : 0);
+  for (const q of r.goals) { sfx.goal(); toast(`🎯 Goal done: ${q.text.split(':')[0]}${q.reward ? ` · +${money(q.reward)}` : ''}`, 2600); $('goal').classList.remove('flash'); void $('goal').offsetWidth; $('goal').classList.add('flash'); }
+  for (const a of r.ach) setTimeout(() => toast(`🏅 Achievement: <b>${a.name}</b>`, 2200), r.goals.length ? 2400 : 0);
   if (r.goals.length || r.ach.length) save();
   // nudge the first steps
   $('tab-build').classList.toggle('ping', g.lines.length === 0 && mode !== 'build');
