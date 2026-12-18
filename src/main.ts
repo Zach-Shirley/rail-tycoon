@@ -178,15 +178,16 @@ function lineRow(l: Line) {
   const groups = new Map<string, Train[]>();
   for (const t of ts) { const k = `${t.tier}-${t.wagons}`; groups.set(k, [...(groups.get(k) ?? []), t]); }
   const chips = [...groups.values()].map(list => { const t = list[0]; return `<button type="button" class="chip tchip" data-act="pick-train:${list.map(q => q.id).join('.')}" style="border-left:4px solid ${TIERS[t.tier].color}">🚆 ${TIERS[t.tier].name} ${t.wagons}w${list.length > 1 ? ` ×${list.length}` : ''}</button>`; }).join('');
-  const calls = callsAt(g), trade = Math.max(busyBonus(calls.get(l.a) ?? 0), busyBonus(calls.get(l.b) ?? 0));
+  // this line's own pull: what its trains add at its stations (a busier line sharing a station can lift it further)
+  const trade = busyBonus(ts.length);
   return `<div class="row"><div class="grow" data-act="focus:${l.id}"><b>${esc(lineName(l))}</b><small>${lineLen(l)} tiles · ${ts.length}/${cap} trains${trade > 1.01 ? ` · trade ×${trade.toFixed(2)}` : ''}${l.loops ? ` · ${l.loops} loop${l.loops > 1 ? 's' : ''}` : ''}${ts.length ? ` · earned ${money(lineEarned(l))}` : ''}</small>${chips ? `<div class="chips">${chips}</div>` : ''}</div>
-    ${ts.length < cap ? btn(`train:${l.id}`, `+ ${TIERS[tier].name} ${money(tc)}`, g.money >= tc) : l.loops < MAX_LOOPS ? btn(`loop:${l.id}`, `+ Loop ${money(loopCost(lineLen(l), l.loops))}`, g.money >= loopCost(lineLen(l), l.loops)) : '<span class="chip">Full</span>'}</div>`;
+    ${ts.length < cap ? btn(`train:${l.id}`, `+ ${TIERS[tier].name} ${money(tc)}`, g.money >= tc) : l.loops < MAX_LOOPS ? btn(`loop:${l.id}`, `+ Loop ${money(loopCost(lineLen(l), l.loops))}`, g.money >= loopCost(lineLen(l), l.loops)) : lvl(g, 'signals') < 2 ? '<span class="chip">Full: signals in 🛒 fit more</span>' : '<span class="chip">Full</span>'}</div>`;
 }
 const lineEarned = (l: Line) => lineTrains(g, l).reduce((a, t) => a + t.earned, 0);
 function linesSheet() {
   const per = 1 + lvl(g, 'signals');
   const pick = g.tier > 0 ? `<div class="chips" style="margin:6px 0">New trains: ${[-1, ...TIERS.slice(0, g.tier + 1).map((_, i) => i)].map(i => `<button type="button" class="chip tchip${(g.buyTier ?? -1) === i ? ' on' : ''}" data-act="buy-tier:${i}">${i < 0 ? 'Best I can afford' : TIERS[i].name}</button>`).join('')}</div>` : '';
-  return `<h2>Lines</h2><p>A line runs one train. Each <b>passing loop</b> fits ${per === 1 ? 'one more train' : `${per} more trains (block signals)`}, up to ${MAX_LOOPS} loops. Busy lines draw trade: every extra train on a line makes the places at its stations send ${Math.round(BUSY_STEP * 100)}% more, up to ×${BUSY_MAX}. Busiest lines first.</p>${pick}
+  return `<h2>Lines</h2><p>A line runs one train. Each <b>passing loop</b> fits ${per === 1 ? 'one more train' : `${per} more trains (block signals)`}, up to ${MAX_LOOPS} loops; each loop costs twice the last. Busy lines draw trade: every extra train on a line makes the places at its stations send ${Math.round(BUSY_STEP * 100)}% more, up to ×${BUSY_MAX} once block signals let a line run 7 trains. Busiest lines first.</p>${pick}
     ${[...g.lines].sort((a, b) => lineEarned(b) - lineEarned(a)).map(lineRow).join('') || '<p>No lines yet. Tap 🛤 Build to lay your first track.</p>'}`;
 }
 function shopSheet() {
@@ -221,7 +222,7 @@ $('sheet').addEventListener('click', e => {
     if (!l) return ok(false);
     sfx.build(); view.dirty = true;
     endBuild();
-    openSheet('lines', () => `<h2>Line built!</h2><p>${esc(lineName(l))}, ${lineLen(l)} tiles. Now give it a train.</p>${lineRow(l)}<p style="margin-top:12px">${btn('build-more', '🛤 Build another line', true, true)}</p>`);
+    openSheet('lines', () => `<h2>Line built!</h2><p>${esc(lineName(l))}, ${lineLen(l)} tiles. ${lineTrains(g, l).length ? 'Its train is running. A passing loop lets it run another.' : 'Now give it a train.'}</p>${lineRow(l)}<p style="margin-top:12px">${btn('build-more', '🛤 Build another line', true, true)}</p>`);
     progress();
   } else if (act === 'cancel-plan') { sfx.ui(); startBuild(); }
   else if (act === 'build-more') { sfx.ui(); startBuild(); }
