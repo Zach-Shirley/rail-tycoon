@@ -314,6 +314,8 @@ let moved = 0, pinch0 = 0, z0 = 1;
 canvas.addEventListener('pointerdown', e => {
   unlock();
   canvas.setPointerCapture(e.pointerId);
+  // a primary pointer means no other finger is down: forget any pointer whose "up" we missed, or this tap would read as a pinch
+  if (e.isPrimary) pts.clear();
   pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pts.size === 1) { downAt = { x: e.clientX, y: e.clientY, t: performance.now() }; moved = 0; }
   if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); z0 = view.cam.z; moved = 99; }
@@ -333,6 +335,7 @@ const up = (e: PointerEvent) => {
 };
 canvas.addEventListener('pointerup', up);
 canvas.addEventListener('pointercancel', e => { pts.delete(e.pointerId); downAt = null; });
+canvas.addEventListener('lostpointercapture', e => { if (pts.has(e.pointerId)) up(e); });
 canvas.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function zoomAt(sx: number, sy: number, f: number) {
   const before = view.toWorld(sx, sy);

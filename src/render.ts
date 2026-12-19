@@ -293,6 +293,18 @@ export class View {
       this.drawTrain(c, t, base, detail, far, l);
     }
     c.setTransform(base);
+    // station names, once zoomed in enough to read them (zoomed out, the place labels say enough)
+    if (z >= 1.05) {
+      c.font = '700 8.5px system-ui, sans-serif'; c.textAlign = 'center';
+      const vx0 = this.cam.x - this.w / 2 / z, vx1 = this.cam.x + this.w / 2 / z, vy0 = this.cam.y - this.h / 2 / z, vy1 = this.cam.y + this.h / 2 / z;
+      for (const s of g.stations) {
+        const cx = (s.x + 0.5) * TILE, top = s.y * TILE;
+        if (cx < vx0 - 60 || cx > vx1 + 60 || top < vy0 - 20 || top > vy1 + 20) continue;
+        const tw = c.measureText(s.name).width + 8;
+        c.fillStyle = 'rgba(58,58,70,0.85)'; rrect(c, cx - tw / 2, top - 11, tw, 12, 6); c.fill();
+        c.fillStyle = '#fff'; c.fillText(s.name, cx, top - 2);
+      }
+    }
     // region names on open bands, kept at the left edge of the screen so a phone never cuts them off
     const nameX = Math.max(8, this.cam.x - this.w / 2 / z + 8);
     c.fillStyle = 'rgba(40,70,40,0.45)'; c.font = 'italic 600 13px system-ui, sans-serif'; c.textAlign = 'left';
