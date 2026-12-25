@@ -220,13 +220,31 @@ export class View {
       }
     }
     c.restore();
-    // label
-    c.font = '600 9.5px system-ui, sans-serif'; c.textAlign = 'center';
-    const label = p.kind === 'town' ? `${p.name} · ${count(p.pop)}` : p.name;
-    const tw = c.measureText(label).width + 8;
-    const lx = Math.max(tw / 2 + 2, Math.min(this.g.w * TILE - tw / 2 - 2, cx)); // keep labels on the map at its edges
-    c.fillStyle = 'rgba(255,255,255,0.82)'; rrect(c, lx - tw / 2, cy + 15, tw, 13, 6); c.fill();
-    c.fillStyle = '#33343c'; c.fillText(label, lx, cy + 25);
+  }
+
+  /** Place names stay readable at any zoom. Towns come first; a name that would cover another waits until you zoom in. */
+  private drawPlaceNames(c: CanvasRenderingContext2D, z: number) {
+    const g = this.g, size = Math.max(9.5, 11 / z), pad = size * 0.42, h = size * 1.37;
+    const vx0 = this.cam.x - this.w / 2 / z, vx1 = this.cam.x + this.w / 2 / z, vy0 = this.cam.y - this.h / 2 / z, vy1 = this.cam.y + this.h / 2 / z;
+    const left = Math.max(0, vx0), right = Math.min(g.w * TILE, vx1);
+    const used: [number, number, number, number][] = [];
+    c.font = `600 ${size}px system-ui, sans-serif`; c.textAlign = 'center';
+    for (const towns of [true, false]) for (const p of g.places) {
+      if ((p.kind === 'town') !== towns) continue;
+      const cx = (p.x + 0.5) * TILE, top = (p.y + 0.5) * TILE + 15;
+      if (cx < vx0 || cx > vx1 || top < vy0 - h || top > vy1) continue;
+      const open = g.regions[Math.floor(p.y / BAND)];
+      if (!open && z < 0.9) continue; // locked land: names appear once you zoom in
+      const label = towns && z >= 0.9 ? `${p.name} · ${count(p.pop)}` : p.name;
+      const tw = c.measureText(label).width + pad * 2, lx = Math.max(left + tw / 2 + 2, Math.min(right - tw / 2 - 2, cx));
+      const box: [number, number, number, number] = [lx - tw / 2, top, lx + tw / 2, top + h];
+      if (z < 0.9 && used.some(u => box[0] < u[2] && box[2] > u[0] && box[1] < u[3] && box[3] > u[1])) continue;
+      used.push(box);
+      c.globalAlpha = open ? 1 : 0.6;
+      c.fillStyle = 'rgba(255,255,255,0.86)'; rrect(c, box[0], top, tw, h, h * 0.46); c.fill();
+      c.fillStyle = '#33343c'; c.fillText(label, lx, top + size * 1.05);
+    }
+    c.globalAlpha = 1;
   }
 
   /** Towns repaint when they gain a house, the mill sails turn: refresh the cached layer now and then. */
@@ -293,6 +311,7 @@ export class View {
       this.drawTrain(c, t, base, detail, far, l);
     }
     c.setTransform(base);
+    this.drawPlaceNames(c, z);
     // station names, once zoomed in enough to read them (zoomed out, the place labels say enough)
     if (z >= 1.05) {
       c.font = '700 8.5px system-ui, sans-serif'; c.textAlign = 'center';
