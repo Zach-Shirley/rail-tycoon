@@ -11,7 +11,8 @@ import { sfx, unlock, isMuted, setMuted, pauseAudio } from './audio';
 const $ = (id: string) => document.getElementById(id)!;
 
 // ---------- load ----------
-let g: Game = deserialize(localStorage.getItem(SAVE_KEY) ?? '') ?? newGame();
+const saved = () => { try { return localStorage.getItem(SAVE_KEY); } catch { return null; /* storage blocked: start fresh */ } };
+let g: Game = deserialize(saved() ?? '') ?? newGame();
 const fresh = g.time === 0;
 const away = offline(g, Date.now());
 const save = () => { try { localStorage.setItem(SAVE_KEY, serialize(g)); } catch { /* storage full or blocked: keep playing */ } };

@@ -1,12 +1,13 @@
 // Rail Tycoon sound: small synthesised effects (no samples). Muting is remembered per player.
 let ctx: AudioContext | null = null;
 let out: GainNode;
-let muted = localStorage.getItem('rail-tycoon.muted') === '1';
+let muted = false;
+try { muted = localStorage.getItem('rail-tycoon.muted') === '1'; } catch { /* storage blocked: sound on */ }
 let lastCoin = 0;
 
 export const isMuted = () => muted;
 export function setMuted(m: boolean) {
-  muted = m; localStorage.setItem('rail-tycoon.muted', m ? '1' : '0');
+  muted = m; try { localStorage.setItem('rail-tycoon.muted', m ? '1' : '0'); } catch { /* storage blocked: lasts until the page closes */ }
   if (ctx) out.gain.setTargetAtTime(m ? 0 : 0.5, ctx.currentTime, 0.05);
 }
 export function unlock() {
